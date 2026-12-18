@@ -1,0 +1,159 @@
+# homebridge-rv-empirbus
+
+A Homebridge dynamic platform plug-in (Homebridge 1.8+ and 2.x) that brings the 2026 Grech RV Strada Ion's
+Garmin/EmpirBus controller into Apple Home. It's a port of the controller code in the RV Remote iOS
+app (EmpirBusKit), covering climate, house battery, lights and blinds. It doesn't include the awning, scenes or anything else.
+
+Install: see INSTALL.md. Platform name: `RVEmpirBus`. Set the controller address with `"url"` in
+Homebridge's `config.json` (for example `ws://192.168.1.100:8888/ws`). See "Local config" below.
+
+## Accessories (31 on the bridge, 30 shown because this coach's OEM option 142 hides the Driver Front Blind, plus 2 TV accessories)
+
+| Accessory | HomeKit | EmpirBus |
+|---|---|---|
+| Inside Temperature | TemperatureSensor | 94 (mK → °C) |
+| RV Thermostat | Thermostat | always-visible temperature (94) + shared setpoint dial (71, °F ×1000, set by tapping 61 + / 62 − once per °F); never Off, and fixed to Cool rather than Auto, because in Auto the Home app edits thresholds instead of the setpoint; heating/cooling = 185 / 184; on/off stays on the RV A/C and Timberline TV tiles |
+| RV A/C | Television (external accessory) | power off = tap 68; power on = tap the last mode (Cool 63 the first time); inputs Cool 63 / Heat 74 / Dry 64 / Fan Only 65; on and input follow the controller |
+| AC Fan | Fanv2 | active = A/C running (off → Fan Only 65, off → 68); speed and auto step cycle 72 (Auto 73 / Low 66 / High 69); swing 75 |
+| AC Turbo | Switch | tap 67 (only while 72 is available) |
+| Timberline | Television (external accessory) | power off = tap 80; power on = tap the last mode (Diesel 77 the first time); inputs Diesel 77 (status 82) / Electric 78 (83) / Diesel & Electric 79 (84); Electric and Diesel & Electric are refused unless 90 is available (30 A shore) |
+| Timberline Heater, Hot Water Priority | Switch | 87, 95 (17/0 action 3 / 5) |
+| MaxxAir Fan | Fanv2 | power 24; speed cycle 50 (Off 54 / Low 51 / Medium 52 / High 53); direction Exhaust 58 (clockwise) / Intake 59 (counter-clockwise) |
+| MaxxAir Lid | Window | open 56 / close 57 (press + release); position assumed; 60 = moving |
+| House Battery | Battery + HumiditySensor tile "House Battery Charge" | level 222 (% ×1000); low = 250 lit or below 20 %; charging = 219 > +0.3 A |
+| All Interior Lights / All Exterior Lights | Switch | on = 1 / 3 (momentary), off = 2 / 4 (toggle action 3); state = any light in that area on |
+| Ceiling, Ceiling Accent, Accent, Cabinet, Bathroom, Porch, Awning, Entry Step Lights | Lightbulb + Brightness | on/off via paired button 14, 12, 6, 18, 27, 20, 16, 33 (17/0 action 3 / 5); level 17/3 [id, 0, 0–1000] on 13, 11, 5, 17, 26, 19, 15, 32 |
+| Reading, Floor, Galley, Compartment Lights | Lightbulb | 8, 9, 7, 10 (momentary: one press toggles, sent only if the state differs) |
+| All Blinds | 2 Switches (Up, Down) | Master Blinds 111 up / 112 down (momentary, flips back Off after ~1 s) |
+| Slide Door, Rear Door, Driver Rear, Passenger Rear, Driver Front, Mid Blind, Power Screen | 2 Switches (Up, Down) | up/down pairs 36/37, 40/41, 42/43, 38/39, 44/45, 109/110, 30/31 (momentary, flips back Off after ~1 s) |
+
+
+
+Blinds, `blindStyle` setting:
+
+- `"switches"` (default since 0.4.0): one accessory per blind holding two momentary Switch controls, "Up" and "Down".
+  Both rest Off; turning either On sends press + ~150 ms + release and flips back to Off after about 1 s.
+  Tapping again stops a moving blind (no Stop button). Keeps the v0.1.0 blind UUIDs.
+- `"rocker"` (optional): one WindowCovering tile per blind that rests at 50 % (current = target = 50,
+  stopped). Any target above 50 sends Up, any target below 50 sends Down, as the same press + ~150 ms + release
+  RV Remote sends. About 1 s later (`blindRockerResetSeconds`) current and target spring back to 50. Sending the
+  same direction again just presses it again, which stops a moving blind, as in RV Remote. A target of exactly 50
+  sends nothing. No position is tracked or estimated.
+- `"simple"`: one WindowCovering per blind that shows only the last command. Target 100 sends Up and shows 100;
+  target 0 sends Down and shows 0; a target from 1 to 99 (slider to the middle) is a Stop: it presses the
+  direction last sent again and shows that value. No timers.
+- `"buttons"`: two momentary Switch accessories per blind, e.g. "Mid Blind Up" and "Mid Blind Down" (All Blinds:
+  "Raise All Blinds" and "Lower All Blinds"). Turning one on sends that direction's press + release and the switch
+  goes back to off after about 1 s. These are new accessories with new IDs, so they need assigning to rooms.
+- `"covering"`: the 0.1.0 behaviour, WindowCovering with timed position estimates (`blindTravelSeconds`,
+  `blindPartialPositions`). In that mode, several blinds set at once (a scene) go out as one Master Blinds command
+  when they are all the All Blinds group going the same way; otherwise only the last one starts, because the
+  controller moves one blind at a time.
+
+The "rocker", "simple" and "covering" styles keep the 0.1.0 accessory IDs, so room assignments survive.
+
+## Local config (private, per install)
+
+Coach-specific or private values, such as your controller's address, can live in an optional
+`local.config.json` in the plug-in folder (next to `package.json`). It is listed in `.gitignore`, so it is
+never committed or published. Start from the committed template:
+
+    cp local.config.example.json local.config.json
+
+```json
+{
+  "controllerUrl": "ws://192.168.1.100:8888/ws"
+}
+```
+
+Which controller address is used, in order:
+
+1. `"url"` in Homebridge's `config.json` (the normal way; existing installs keep working unchanged).
+2. `"controllerUrl"` in `local.config.json`, if `"url"` is missing or empty.
+3. Otherwise the generic placeholder `ws://empirbus.local:8888/ws`.
+
+Other keys in `local.config.json` (for example deploy targets used by your own scripts) are ignored by the plug-in.
+
+## Protocol (as RV Remote)
+
+On connect, the plug-in subscribes with 96/0 [count, ids…] and sends 96/1 [0,0]. After the first frame it sends 49/1 [0,0,0] twice. It acks each
+48/5 heartbeat with 128/0 [0], and also sends one every 4 s as the Garmin web client does. If no status arrives within 6 s, it sends the
+empty subscribe fallback. If there's no first frame within 8 s, or nothing for 20 s, it reconnects with 1 s → 60 s backoff. Nothing is exclusive.
+
+## Tests
+
+`npm test` runs the tests: protocol vectors from RV Remote's ProtocolTests plus real frames from the 2026-11-30 capture, the client
+against a mock controller (bootstrap, heartbeats, reconnect, watchdog, unreachable host, two clients at once), and the
+platform on real HAP-NodeJS (every accessory type's reads and the exact frames each command sends). `node tools/mock-server.js`
+starts a fake controller for manual tries.
+
+## TV accessories (0.3.0)
+
+RV A/C and Timberline are HomeKit Television accessories, so each Home tile has a power button and a
+radio-style list of modes (the "inputs"). Homebridge publishes TVs as external accessories: they don't
+appear with the bridge and must be added once each in Home: + , Add Accessory, More options, pick
+"RV A/C" or "Timberline", and enter the bridge's setup code (shown in the Homebridge UI and log).
+The RV Thermostat tile stays as an always-visible temperature + shared setpoint (channel 71) dial (never Off;
+on/off and mode selection stay on the RV A/C and Timberline TV tiles).
+
+0.3.0 removes the switches AC Dry Mode, AC Fan Only Mode, Timberline Diesel, Timberline Electric and
+Timberline Diesel and Electric; Homebridge drops their cached tiles on the first start.
+
+## 0.4.1
+
+Fixes the RV Thermostat setpoint not changing from the Home app in 0.4.0. 0.4.0 reported the thermostat
+as Auto so it never showed Off; in Auto, Apple Home changes the heating/cooling thresholds instead of
+Target Temperature, so the plug-in never received the change. 0.4.1 reports a fixed Cool mode instead
+(never Off, never Auto). The tile may show "Cool"; actual heating/cooling is still shown by the
+current state. No accessory UUIDs changed.
+
+## 0.4.2
+
+Fixes the RV Thermostat dial in the Home app showing 0 and not being adjustable in 0.4.1. 0.4.1 limited the
+thermostat mode to Cool only. When the dial is touched, the Home app writes Heat as the mode; Homebridge
+rejected that write because Heat wasn't allowed, and the dial failed. 0.4.2 accepts every mode the Home app
+writes, ignores it (nothing is sent to the controller) and keeps reporting Cool. No accessory UUIDs changed.
+
+## 0.4.3
+
+No functional change. The separate "Inside Temperature" tile (TemperatureSensor, channel 94, CurrentTemperature
+min -40 °C) has been published since 0.1.0 and is on the bridge now, with UUID
+cd1d68ff-f86f-4bdc-b51f-9e2401abd21c (key inside-temperature). It can be used as an automation trigger in
+the Home app. A test was added for it (live updates from channel 94, sub-freezing readings, stable UUID).
+
+## 0.4.4
+
+RV Thermostat's mode now follows the real coach state instead of always showing Cool:
+HEAT when A/C Heat (74) is on or Timberline is heating (Diesel 82, Electric 83, Diesel & Electric 84; the
+electric modes count only while 90 says 30 A shore is available); otherwise COOL when A/C Cool (63) is on;
+otherwise OFF (A/C off, Dry or Fan Only, and Timberline off). If heating and cooling were both on, HEAT wins.
+Changes are pushed to Home live. Mode changes made on the thermostat tile are accepted, ignored (nothing is
+sent to the coach) and snapped back to the real state. Setpoint changes still tap 61/62 in every state.
+Note: when the mode shows OFF, the Home app hides the setpoint on the thermostat tile until heating or
+cooling is turned on from the RV A/C or Timberline tiles. No accessory UUIDs changed.
+
+## 0.4.5
+
+Removed the two Timberline water temperature sensors (Timberline Water Temperature, channel 114, and
+Timberline Water Setpoint, channel 113). Inside Temperature (channel 94) is now the only standalone
+temperature sensor, so the Home app's Climate summary shows a single temperature, matching RV Remote.
+On upgrade the two cached water sensors are removed automatically. The other 30 bridged accessories and
+both TV tiles (RV A/C, Timberline) keep their UUIDs, so rooms and pairings survive. Timberline Heater and
+Hot Water Priority are unchanged.
+
+## 0.4.6
+
+The Up and Down switches on All Blinds and each blind accessory now have their own names, "Up" and "Down",
+in the Home app. Until now the plug-in only set the older Name characteristic; the Home app uses
+Configured Name to label the individual switches of an accessory that has more than one, and HAP-NodeJS
+does not add Configured Name to Switch services by default. 0.4.6 adds Configured Name to both switches
+and sets it to "Up" / "Down" when it is missing or blank, including on accessories cached by earlier
+versions. A name changed later in the Home app is kept. No accessory UUIDs changed.
+
+## 0.4.7
+
+The Up and Down switches on All Blinds and each blind now have fully qualified names, such as
+"All Blinds Up", "All Blinds Down", "Rear Door Blind Up" and "Power Screen Down", so they can be told
+apart when picking controls in a Home app automation. Both the Name and Configured Name of each switch
+are set. On upgrade, the bare "Up" / "Down" names written by 0.4.6 are replaced with the full names; any
+other name (a rename made in the Home app) is kept. No accessory UUIDs changed.

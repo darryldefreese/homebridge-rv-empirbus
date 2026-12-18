@@ -1,0 +1,268 @@
+{
+  "pluginAlias": "RVEmpirBus",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "Exposes the Grech Strada Ion's climate controls, house battery, lights and blinds from the Garmin/EmpirBus controller to Apple Home.",
+  "footerDisplay": "Pair this bridge into its own Home for the RV, with the RV's Apple TV as the hub.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "RV",
+        "required": true
+      },
+      "url": {
+        "title": "Controller WebSocket URL",
+        "type": "string",
+        "default": "ws://empirbus.local:8888/ws",
+        "required": true,
+        "description": "The Garmin/EmpirBus controller, e.g. ws://192.168.1.100:8888/ws (use your controller's address). If left empty, controllerUrl from a local.config.json next to the plug-in is used, otherwise empirbus.local."
+      },
+      "blindStyle": {
+        "title": "Blind controls",
+        "type": "string",
+        "default": "switches",
+        "oneOf": [
+          {
+            "title": "Up / Down switches: one accessory per blind with two momentary switches (default)",
+            "enum": [
+              "switches"
+            ]
+          },
+          {
+            "title": "Rocker: one tile per blind, rests in the middle; up = Up, down = Down",
+            "enum": [
+              "rocker"
+            ]
+          },
+          {
+            "title": "One tile per blind: open / close, slider to the middle = stop",
+            "enum": [
+              "simple"
+            ]
+          },
+          {
+            "title": "Separate Up and Down buttons per blind (two accessories per blind)",
+            "enum": [
+              "buttons"
+            ]
+          },
+          {
+            "title": "Window blinds with estimated position (0.1.0 behaviour)",
+            "enum": [
+              "covering"
+            ]
+          }
+        ]
+      },
+      "include": {
+        "title": "Only these accessories (leave empty for all)",
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "title": "Accessory",
+          "type": "string",
+          "enum": [
+            "Inside Temperature",
+            "RV Thermostat",
+            "RV A/C",
+            "Timberline",
+            "AC Fan",
+            "AC Turbo",
+            "Timberline Heater",
+            "Hot Water Priority",
+            "Timberline Water Temperature",
+            "Timberline Water Setpoint",
+            "MaxxAir Fan",
+            "MaxxAir Lid",
+            "House Battery",
+            "All Interior Lights",
+            "All Exterior Lights",
+            "Ceiling Lights",
+            "Ceiling Accent Lights",
+            "Accent Lights",
+            "Reading Lights",
+            "Floor Lights",
+            "Galley Lights",
+            "Cabinet Lights",
+            "Bathroom Light",
+            "Porch Light",
+            "Awning Light",
+            "Entry Step Lights",
+            "Compartment Lights",
+            "All Blinds",
+            "Slide Door Blind",
+            "Rear Door Blind",
+            "Driver Rear Blind",
+            "Passenger Rear Blind",
+            "Driver Front Blind",
+            "Mid Blind",
+            "Power Screen"
+          ]
+        }
+      },
+      "exclude": {
+        "title": "Leave out these accessories",
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "title": "Accessory",
+          "type": "string",
+          "enum": [
+            "Inside Temperature",
+            "RV Thermostat",
+            "RV A/C",
+            "Timberline",
+            "AC Fan",
+            "AC Turbo",
+            "Timberline Heater",
+            "Hot Water Priority",
+            "Timberline Water Temperature",
+            "Timberline Water Setpoint",
+            "MaxxAir Fan",
+            "MaxxAir Lid",
+            "House Battery",
+            "All Interior Lights",
+            "All Exterior Lights",
+            "Ceiling Lights",
+            "Ceiling Accent Lights",
+            "Accent Lights",
+            "Reading Lights",
+            "Floor Lights",
+            "Galley Lights",
+            "Cabinet Lights",
+            "Bathroom Light",
+            "Porch Light",
+            "Awning Light",
+            "Entry Step Lights",
+            "Compartment Lights",
+            "All Blinds",
+            "Slide Door Blind",
+            "Rear Door Blind",
+            "Driver Rear Blind",
+            "Passenger Rear Blind",
+            "Driver Front Blind",
+            "Mid Blind",
+            "Power Screen"
+          ]
+        }
+      },
+      "hideUninstalled": {
+        "title": "Hide options this coach doesn't have",
+        "type": "boolean",
+        "default": true,
+        "description": "Uses the controller's OEM option channels, like RV Remote (for example the Driver Front Blind)."
+      },
+      "temperatureUnit": {
+        "title": "Thermostat display unit",
+        "type": "string",
+        "default": "F",
+        "oneOf": [
+          {
+            "title": "Fahrenheit",
+            "enum": [
+              "F"
+            ]
+          },
+          {
+            "title": "Celsius",
+            "enum": [
+              "C"
+            ]
+          }
+        ]
+      },
+      "batteryChargeTile": {
+        "title": "Show battery charge as a percentage tile",
+        "type": "boolean",
+        "default": true,
+        "description": "Adds a sensor tile that shows the house battery's charge in the Home app (it appears as a humidity-style % reading). The Battery service alone has no tile."
+      },
+      "lowBatteryPercent": {
+        "title": "Low battery below (%)",
+        "type": "integer",
+        "default": 20,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "chargingCurrentPositive": {
+        "title": "Positive battery current means charging",
+        "type": "boolean",
+        "default": true
+      },
+      "blindTravelSeconds": {
+        "title": "Window-blinds style only: blind travel time (seconds)",
+        "type": "number",
+        "default": 20,
+        "minimum": 3,
+        "maximum": 120,
+        "description": "Used to estimate blind position; the controller doesn't report it."
+      },
+      "blindPartialPositions": {
+        "title": "Window-blinds style only: allow partial blind positions",
+        "type": "boolean",
+        "default": true,
+        "description": "Stops a blind part-way by tapping its direction again after the estimated time. Turn off for full up/down only."
+      },
+      "lidTravelSeconds": {
+        "title": "MaxxAir lid travel time (seconds)",
+        "type": "number",
+        "default": 20,
+        "minimum": 3,
+        "maximum": 120
+      },
+      "setpointStepF": {
+        "title": "Thermostat step per +/- tap (\u00b0F)",
+        "type": "number",
+        "default": 1,
+        "minimum": 0.5,
+        "maximum": 5
+      },
+      "logFrames": {
+        "title": "Log every WebSocket frame (debug mode only)",
+        "type": "boolean",
+        "default": false
+      }
+    }
+  },
+  "layout": [
+    "name",
+    "url",
+    {
+      "type": "fieldset",
+      "title": "Accessories",
+      "expandable": true,
+      "items": [
+        "include",
+        "exclude",
+        "hideUninstalled",
+        "blindStyle"
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Climate, battery and blinds",
+      "expandable": true,
+      "items": [
+        "temperatureUnit",
+        "setpointStepF",
+        "batteryChargeTile",
+        "lowBatteryPercent",
+        "chargingCurrentPositive",
+        "blindTravelSeconds",
+        "blindPartialPositions",
+        "lidTravelSeconds"
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Advanced",
+      "expandable": true,
+      "items": [
+        "logFrames"
+      ]
+    }
+  ]
+}

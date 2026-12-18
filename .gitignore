@@ -1,0 +1,19 @@
+# dependencies
+node_modules/
+
+# packed plug-in releases
+*.tgz
+
+# private per-install config (share separately)
+local.config.json
+
+# test output and logs
+test-results.txt
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
