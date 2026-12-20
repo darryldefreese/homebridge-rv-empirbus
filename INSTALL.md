@@ -1,6 +1,6 @@
 # Installing homebridge-rv-empirbus on the Raspberry Pi 4 (official Homebridge image)
 
-The file to install: homebridge-rv-empirbus-0.4.7.tgz
+The file to install: homebridge-rv-empirbus-0.4.8.tgz
 
 These steps use SSH only, so they work even while the Homebridge web page
 (http://homebridge.local:8581) won't load. Replace USER with the username you set in
@@ -11,14 +11,14 @@ router instead (for example 192.168.1.50).
 
 In Terminal on the Mac, from the folder that holds the .tgz:
 
-    scp homebridge-rv-empirbus-0.4.7.tgz USER@homebridge.local:/tmp/
+    scp homebridge-rv-empirbus-0.4.8.tgz USER@homebridge.local:/tmp/
 
 ## 2. Install it
 
     ssh USER@homebridge.local
-    sudo chmod 644 /tmp/homebridge-rv-empirbus-0.4.7.tgz
+    sudo chmod 644 /tmp/homebridge-rv-empirbus-0.4.8.tgz
     sudo -u homebridge -H env PATH=/opt/homebridge/bin:$PATH \
-      npm --prefix /var/lib/homebridge add /tmp/homebridge-rv-empirbus-0.4.7.tgz --cache /tmp/hb-npm-cache
+      npm --prefix /var/lib/homebridge add /tmp/homebridge-rv-empirbus-0.4.8.tgz --cache /tmp/hb-npm-cache
 
 Why this command: on this image, plug-ins live in /var/lib/homebridge/node_modules, and
 Homebridge's own Node.js and npm are in /opt/homebridge/bin. `sudo hb-service add` does the
@@ -27,7 +27,7 @@ to npm, not a local file. Running the command as the `homebridge` user keeps fil
 correct.
 
 (Another way to do the same thing: run `sudo hb-shell`, then
-`npm --prefix /var/lib/homebridge add /tmp/homebridge-rv-empirbus-0.4.7.tgz`, then `exit`.
+`npm --prefix /var/lib/homebridge add /tmp/homebridge-rv-empirbus-0.4.8.tgz`, then `exit`.
 If the web page works later, its Terminal can run that npm line too.)
 
 Check that it installed:
@@ -101,6 +101,13 @@ Add the RV Wi-Fi with a higher priority, as we set up before:
 
 Then power it up in the coach. The plug-in reconnects on its own, so there's nothing to restart.
 
+## Upgrading to 0.4.8
+
+Install the 0.4.8 file and restart Homebridge. The MaxxAir Fan's direction control (the circular arrow labelled
+Clockwise / Counter-Clockwise) is replaced by a "MaxxAir Intake" switch grouped inside the MaxxAir Fan tile:
+Off = Exhaust, On = Intake. The MaxxAir Fan keeps its accessory UUID, so its room assignment, name and favorite
+status stay, and no re-pairing is needed. If the Home app still shows the old control, force-quit and reopen it.
+
 ## Upgrading to 0.4.7
 
 Install the 0.4.7 file and restart Homebridge. The Up and Down switches on All Blinds and each blind are
@@ -153,14 +160,14 @@ Mode and the three Timberline mode switches) disappear on their own. Then add th
 
 On the Mac, from the folder that holds the new file:
 
-    scp homebridge-rv-empirbus-0.4.7.tgz USER@homebridge.local:/tmp/
+    scp homebridge-rv-empirbus-0.4.8.tgz USER@homebridge.local:/tmp/
 
 Then on the Pi:
 
     ssh USER@homebridge.local
-    sudo chmod 644 /tmp/homebridge-rv-empirbus-0.4.7.tgz
+    sudo chmod 644 /tmp/homebridge-rv-empirbus-0.4.8.tgz
     sudo -u homebridge -H env PATH=/opt/homebridge/bin:$PATH \
-      npm --prefix /var/lib/homebridge add /tmp/homebridge-rv-empirbus-0.4.7.tgz --cache /tmp/hb-npm-cache
+      npm --prefix /var/lib/homebridge add /tmp/homebridge-rv-empirbus-0.4.8.tgz --cache /tmp/hb-npm-cache
     sudo hb-service restart
 
 Nothing in config.json needs to change. The blinds keep the same tiles and names (All Blinds,

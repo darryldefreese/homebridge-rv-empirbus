@@ -1,7 +1,7 @@
 {
   "name": "homebridge-rv-empirbus",
   "displayName": "RV EmpirBus (Grech Strada Ion)",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Homebridge platform plug-in that exposes a Garmin/EmpirBus RV controller (2026 Grech RV Strada Ion) to Apple Home: climate, house battery, lights and blinds.",
   "main": "src/index.js",
   "license": "UNLICENSED",

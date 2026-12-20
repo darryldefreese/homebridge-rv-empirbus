@@ -18,7 +18,7 @@ Homebridge's `config.json` (for example `ws://192.168.1.100:8888/ws`). See "Loca
 | AC Turbo | Switch | tap 67 (only while 72 is available) |
 | Timberline | Television (external accessory) | power off = tap 80; power on = tap the last mode (Diesel 77 the first time); inputs Diesel 77 (status 82) / Electric 78 (83) / Diesel & Electric 79 (84); Electric and Diesel & Electric are refused unless 90 is available (30 A shore) |
 | Timberline Heater, Hot Water Priority | Switch | 87, 95 (17/0 action 3 / 5) |
-| MaxxAir Fan | Fanv2 | power 24; speed cycle 50 (Off 54 / Low 51 / Medium 52 / High 53); direction Exhaust 58 (clockwise) / Intake 59 (counter-clockwise) |
+| MaxxAir Fan | Fanv2 + grouped Switch "MaxxAir Intake" | power 24; speed cycle 50 (Off 54 / Low 51 / Medium 52 / High 53); direction: "MaxxAir Intake" switch Off = Exhaust 58, On = Intake 59 |
 | MaxxAir Lid | Window | open 56 / close 57 (press + release); position assumed; 60 = moving |
 | House Battery | Battery + HumiditySensor tile "House Battery Charge" | level 222 (% ×1000); low = 250 lit or below 20 %; charging = 219 > +0.3 A |
 | All Interior Lights / All Exterior Lights | Switch | on = 1 / 3 (momentary), off = 2 / 4 (toggle action 3); state = any light in that area on |
@@ -157,3 +157,13 @@ The Up and Down switches on All Blinds and each blind now have fully qualified n
 apart when picking controls in a Home app automation. Both the Name and Configured Name of each switch
 are set. On upgrade, the bare "Up" / "Down" names written by 0.4.6 are replaced with the full names; any
 other name (a rename made in the Home app) is kept. No accessory UUIDs changed.
+
+## 0.4.8
+
+The MaxxAir Fan direction is now a grouped "MaxxAir Intake" switch inside the MaxxAir Fan tile: Off = Exhaust,
+On = Intake. Until 0.4.7 the direction was the fan's Rotation Direction control, which the Home app shows as a
+circular arrow labelled Clockwise / Counter-Clockwise. Turning the switch On turns on Intake (59); turning it Off
+turns on Exhaust (58). The switch follows the controller, so a direction change made on the Garmin screen or in
+RV Remote shows up in Home. On upgrade, the old Rotation Direction control is removed from the cached MaxxAir Fan,
+and the MaxxAir Fan accessory keeps its UUID, so its room, name and favorite status stay. No re-pairing is needed.
+If the Home app still shows the old control, force-quit and reopen it.

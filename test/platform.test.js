@@ -701,12 +701,63 @@ test('covering style (optional): start/stop by tapping the same direction; scene
 test('MaxxAir fan and lid', async () => {
   const t = await setup();
   try {
+    const intake = () => t.acc('MaxxAir Fan').getServiceById(Service.Switch, 'intake').getCharacteristic(Ch.On);
     await t.ch('MaxxAir Fan', Service.Fanv2, Ch.Active).handleSetRequest(1);
-    await t.ch('MaxxAir Fan', Service.Fanv2, Ch.RotationDirection).handleSetRequest(Ch.RotationDirection.COUNTER_CLOCKWISE);
+    await intake().handleSetRequest(true); // Intake -> 59
     await t.ch('MaxxAir Lid', Service.Window, Ch.TargetPosition).handleSetRequest(100);
     await until(() => t.cmds().length >= 4);
     assert.deepEqual(t.cmds(), [T(24, 3), T(59, 3), M(56, 1), M(56, 0)]);
     assert.equal(await t.ch('MaxxAir Lid', Service.Window, Ch.PositionState).handleGetRequest(), Ch.PositionState.INCREASING);
+  } finally { await t.done(); }
+});
+
+test('0.4.8: MaxxAir Fan has a grouped "MaxxAir Intake" switch (On = Intake 59, Off = Exhaust 58); RotationDirection from 0.4.7 removed; UUID kept', async () => {
+  const { FakePlatformAccessory } = require('./fake-homebridge');
+  const { PLUGIN_NAME } = require('../src/platform');
+  const uuid = hap.uuid.generate(PLUGIN_NAME + ':maxxair-fan');
+  // Cached 0.4.7 accessory: Fanv2 with RotationDirection.
+  const cached = new FakePlatformAccessory('MaxxAir Fan', uuid);
+  cached.context = { key: 'maxxair-fan' };
+  const oldFan = cached.addService(Service.Fanv2, 'MaxxAir Fan');
+  oldFan.getCharacteristic(Ch.RotationDirection);
+  assert.ok(oldFan.testCharacteristic(Ch.RotationDirection));
+  // Homebridge hands cached accessories back through configureAccessory; they are not re-registered.
+  const t = await setup({}, (api, platform) => { platform.configureAccessory(cached); });
+  try {
+    const a = t.platform.cached.get(uuid);
+    assert.equal(a, cached, 'same cached accessory object reused');
+    assert.equal(a.UUID, uuid, 'UUID unchanged');
+    const fan = a.getService(Service.Fanv2);
+    assert.equal(fan.testCharacteristic(Ch.RotationDirection), false, 'RotationDirection removed');
+    assert.ok(fan.testCharacteristic(Ch.Active) && fan.testCharacteristic(Ch.RotationSpeed), 'power and speed kept');
+    const sw = a.getServiceById(Service.Switch, 'intake');
+    assert.ok(sw, 'intake switch on the same accessory');
+    assert.equal(sw.getCharacteristic(Ch.Name).value, 'MaxxAir Intake');
+    assert.ok(sw.testCharacteristic(Ch.ConfiguredName) && sw.getCharacteristic(Ch.ConfiguredName).value === 'MaxxAir Intake');
+    assert.deepEqual(a.services.map((s) => s.constructor.name).sort(), ['AccessoryInformation', 'Fanv2', 'Switch'], 'prune kept Fanv2 and Switch');
+    assert.ok(fan.linkedServices.includes(sw), 'switch linked to the fan (grouped)');
+    assert.ok(t.api.updated.includes(a), 'changed MaxxAir Fan passed to updatePlatformAccessories');
+    assert.equal(t.platform.cached.size, 30, 'no accessory added or removed');
+    assert.ok(!t.log.lines.some((l) => l.includes('] Removed ') && !/Driver Front Blind$/.test(l)), 'no unexpected removals');
+
+    const on = () => sw.getCharacteristic(Ch.On);
+    assert.equal(await on().handleGetRequest(), false, 'starts in Exhaust');
+    const { S } = require('./mock-controller');
+    t.mock.push(S.toggle(58, 1));
+    await sleep(100);
+    const n0 = t.cmds().length;
+    await on().handleSetRequest(false); // already Exhaust: ask for Exhaust again
+    await on().handleSetRequest(true);
+    await until(() => t.cmds().length >= n0 + 2);
+    t.mock.push(S.toggle(59, 1)); t.mock.push(S.toggle(58, 0));
+    await until(async () => (await on().handleGetRequest()) === true);
+    await on().handleSetRequest(true); // already Intake
+    await on().handleSetRequest(false);
+    await until(() => t.cmds().length >= n0 + 4);
+    await sleep(100);
+    assert.deepEqual(t.cmds().slice(n0), [T(58, 3), T(59, 3), T(59, 3), T(58, 3)]);
+    t.mock.push(S.toggle(59, 0)); t.mock.push(S.toggle(58, 1));
+    await until(async () => (await on().handleGetRequest()) === false);
   } finally { await t.done(); }
 });
 

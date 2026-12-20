@@ -404,7 +404,11 @@ class SwitchChannel extends Base {
   refresh() { this.upd(this.svc, this.Ch.On, this.model.isOn(this.id)); }
 }
 
-/** MaxxAir fan: power 24, speed cycle 50 (Off/Low/Medium/High), direction 58 Exhaust / 59 Intake. */
+/**
+ * MaxxAir fan: power 24, speed cycle 50 (Off/Low/Medium/High), direction 58 Exhaust / 59 Intake.
+ * 0.4.8: the direction is a grouped Switch "MaxxAir Intake" on the same accessory (Off = Exhaust, On = Intake)
+ * instead of the Fanv2 RotationDirection control, which the Home app labels Clockwise / Counter-Clockwise.
+ */
 class MaxxFan extends Base {
   constructor(p, a, def) {
     super(p, a, def);
@@ -412,6 +416,11 @@ class MaxxFan extends Base {
     [X.power, X.exhaust, X.intake, X.speed.cycle, ...X.speed.options.map((o) => o.id)].forEach((i) => this.watch.add(i));
     const Ch = this.Ch;
     this.svc = this.service(this.S.Fanv2, def.name);
+    // 0.4.8: drop the RotationDirection control cached by 0.4.7 and earlier, so the circular-arrow
+    // direction control disappears on upgrade without recreating the accessory (same UUID).
+    if (this.svc.testCharacteristic(Ch.RotationDirection)) {
+      this.svc.removeCharacteristic(this.svc.getCharacteristic(Ch.RotationDirection));
+    }
     this.svc.getCharacteristic(Ch.Active).onGet(this.g(() => (this.model.isOn(X.power) ? 1 : 0)))
       .onSet(this.s((v) => this.model.setSwitch(X.power, v === 1)));
     this.svc.getCharacteristic(Ch.RotationSpeed).setProps({ minValue: 0, maxValue: 100, minStep: 1 })
@@ -422,21 +431,43 @@ class MaxxFan extends Base {
         this.background('MaxxAir speed', this.model.stepCycle(X.speed.cycle, X.speed.options, id));
         return true;
       }));
-    this.svc.getCharacteristic(Ch.RotationDirection).onGet(this.g(() => this.direction()))
-      .onSet(this.s((v) => this.model.setSwitch(v === Ch.RotationDirection.COUNTER_CLOCKWISE ? X.intake : X.exhaust, true)));
+    // Grouped direction switch: On = Intake (59), Off = Exhaust (58).
+    this.intakeSvc = this.service(this.S.Switch, 'MaxxAir Intake', 'intake');
+    this.nameIntake();
+    this.intakeSvc.getCharacteristic(Ch.On).onGet(this.g(() => this.model.isOn(X.intake)))
+      .onSet(this.s((v) => {
+        this.log.info('[MaxxAir Fan] ' + (v ? 'Intake' : 'Exhaust'));
+        return this.model.setSwitch(v ? X.intake : X.exhaust, true);
+      }));
+    // Link the switch to the fan so the Home app shows it inside the MaxxAir Fan tile.
+    try { if (!this.svc.linkedServices.includes(this.intakeSvc)) this.svc.addLinkedService(this.intakeSvc); } catch (e) { /* older HAP */ }
     this.prune();
   }
+
+  /**
+   * Switch has no ConfiguredName by default in HAP-NodeJS, and the Home app uses ConfiguredName to label
+   * the individual services of a grouped accessory. Add it and set "MaxxAir Intake" when missing or blank;
+   * a rename made in the Home app is kept.
+   */
+  nameIntake() {
+    const cn = this.Ch.ConfiguredName;
+    if (!cn) return;
+    try {
+      if (!this.intakeSvc.testCharacteristic(cn)) this.intakeSvc.addOptionalCharacteristic(cn);
+      const c = this.intakeSvc.getCharacteristic(cn);
+      const v = c.value === undefined || c.value === null ? '' : String(c.value).trim();
+      if (v === '') c.updateValue('MaxxAir Intake');
+    } catch (e) { /* older HAP without ConfiguredName */ }
+  }
+
   speed() {
     const o = this.model.currentOption(C.MAXXAIR.speed.options);
     return !o ? 0 : ({ 54: 0, 51: 33, 52: 66, 53: 100 })[o.id];
   }
-  direction() {
-    return this.model.isOn(C.MAXXAIR.intake) ? this.Ch.RotationDirection.COUNTER_CLOCKWISE : this.Ch.RotationDirection.CLOCKWISE;
-  }
   refresh() {
     this.upd(this.svc, this.Ch.Active, this.model.isOn(C.MAXXAIR.power) ? 1 : 0);
     this.upd(this.svc, this.Ch.RotationSpeed, this.speed());
-    this.upd(this.svc, this.Ch.RotationDirection, this.direction());
+    this.upd(this.intakeSvc, this.Ch.On, this.model.isOn(C.MAXXAIR.intake));
   }
 }
 
