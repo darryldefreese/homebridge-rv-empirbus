@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.10
+
+- Timberline: removed the 30 A shore (channel 90) gate from all electric Timberline controls. Electric (78) and Diesel & Electric (79) are always sent; off shore the Timberline burns diesel until plugged into 30 A.
+- Timberline TV tile and RV Thermostat: status 83 (Electric) and 84 (Diesel & Electric) count as on regardless of channel 90. Off (Active 0) therefore taps 80 from any running mode.
+- Active 1 waits 400 ms for an ActiveIdentifier write from the same HomeKit action, so an automation that turns the Timberline on and picks an input sends only one tap.
+- A repeat request for an input that is already on or still pending sends nothing (no second tap of a toggle button).
+- Choosing Electric or Diesel & Electric while 90 is unavailable logs an info line.
+- No accessory UUIDs changed.
+
 ## 0.4.9
 
 - Added five HomeKit Leak Sensors for the Mercedes Sprinter TPMS warnings: Tire Pressure (overall), Tire Front Left, Tire Front Right, Tire Rear Left, Tire Rear Right.

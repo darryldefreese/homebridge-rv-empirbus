@@ -59,8 +59,8 @@ const AC_FAN = { cycle: 72, options: [{ id: 73, name: 'Auto' }, { id: 66, name: 
 const TIMBERLINE = {
   modes: [
     { key: 'diesel', button: 77, status: 82, name: 'Timberline Diesel' },
-    { key: 'electric', button: 78, status: 83, name: 'Timberline Electric', requires: 90 },
-    { key: 'both', button: 79, status: 84, name: 'Timberline Diesel and Electric', requires: 90 },
+    { key: 'electric', button: 78, status: 83, name: 'Timberline Electric' }, // 0.4.10: allowed without 30 A shore
+    { key: 'both', button: 79, status: 84, name: 'Timberline Diesel and Electric' }, // 0.4.10: allowed without 30 A shore
   ],
   off: { button: 80, status: 81 },
   heater: 87, hotWater: 95, waterTemp: 114, waterSetpoint: 113, burnerOn: 115, elementOn: 116,

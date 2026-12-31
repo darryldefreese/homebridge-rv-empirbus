@@ -16,7 +16,7 @@ Homebridge's `config.json` (for example `ws://192.168.1.100:8888/ws`). See "Loca
 | RV A/C | Television (external accessory) | power off = tap 68; power on = tap the last mode (Cool 63 the first time); inputs Cool 63 / Heat 74 / Dry 64 / Fan Only 65; on and input follow the controller |
 | AC Fan | Fanv2 | active = A/C running (off → Fan Only 65, off → 68); speed and auto step cycle 72 (Auto 73 / Low 66 / High 69); swing 75 |
 | AC Turbo | Switch | tap 67 (only while 72 is available) |
-| Timberline | Television (external accessory) | power off = tap 80; power on = tap the last mode (Diesel 77 the first time); inputs Diesel 77 (status 82) / Electric 78 (83) / Diesel & Electric 79 (84); Electric and Diesel & Electric are refused unless 90 is available (30 A shore) |
+| Timberline | Television (external accessory) | power off = tap 80; power on = tap the last mode (Diesel 77 the first time); inputs Diesel 77 (status 82) / Electric 78 (83) / Diesel & Electric 79 (84); since 0.4.10 no input is refused for lack of 30 A shore (90), and 83/84 count as on regardless of 90 |
 | Timberline Heater, Hot Water Priority | Switch | 87, 95 (17/0 action 3 / 5) |
 | MaxxAir Fan | Fanv2 + grouped Switch "MaxxAir Intake" | power 24; speed cycle 50 (Off 54 / Low 51 / Medium 52 / High 53); direction: "MaxxAir Intake" switch Off = Exhaust 58, On = Intake 59 |
 | MaxxAir Lid | Window | open 56 / close 57 (press + release); position assumed; 60 = moving |
@@ -126,7 +126,7 @@ the Home app. A test was added for it (live updates from channel 94, sub-freezin
 
 RV Thermostat's mode now follows the real coach state instead of always showing Cool:
 HEAT when A/C Heat (74) is on or Timberline is heating (Diesel 82, Electric 83, Diesel & Electric 84; the
-electric modes count only while 90 says 30 A shore is available); otherwise COOL when A/C Cool (63) is on;
+since 0.4.10 all Timberline modes count regardless of 90 / 30 A shore); otherwise COOL when A/C Cool (63) is on;
 otherwise OFF (A/C off, Dry or Fan Only, and Timberline off). If heating and cooling were both on, HEAT wins.
 Changes are pushed to Home live. Mode changes made on the thermostat tile are accepted, ignored (nothing is
 sent to the coach) and snapped back to the real state. Setpoint changes still tap 61/62 in every state.
@@ -201,3 +201,26 @@ Settings (all optional):
 - tpmsPollMinutes (default 5, 1 to 60): how often the endpoint is read.
 
 The tire sensors can also be listed in include / exclude by name.
+
+## 0.4.10
+
+Timberline fixes after the Dec 31 morning automation (inside temperature below 35 °F, turn the Timberline on
+with Diesel & Electric) was refused:
+
+- No Timberline input is refused for lack of 30 A shore power (channel 90). Electric (78) and Diesel & Electric
+  (79) are always sent. Off 30 A shore the Timberline burns diesel until it is plugged into 30 A, then switches
+  to electric. When Electric or Diesel & Electric is chosen while 90 is unavailable, the log gets an info line
+  saying so (not a warning).
+- The Timberline TV tile reports Diesel & Electric (status 84) and Electric (status 83) as on regardless of 90,
+  with precedence Diesel & Electric, then Electric, then Diesel. The RV Thermostat's target mode likewise shows
+  HEAT for any of 82/83/84 regardless of 90. Running state is read from the status channels 81-84 only, never
+  from the button channels 77-80.
+- Off (Active 0) taps 80 whenever the Timberline is running in any mode, including Diesel & Electric with 90
+  unavailable. The Timberline Heater (87) is a separate accessory and is not changed by the TV tile.
+- A HomeKit action that sets Active 1 and ActiveIdentifier together (scenes and automations) now sends only one
+  tap: Active 1 waits 400 ms for an ActiveIdentifier write from the same action, and the chosen input wins.
+  Before, Active 1 first tapped the last input (Diesel 77), then the input selection followed.
+- A repeated request for the input that is already selected, or still waiting for the controller to confirm it
+  (within 6 s), sends nothing, so a retried automation cannot tap a toggle button a second time.
+
+No accessory UUIDs changed.

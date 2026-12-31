@@ -187,14 +187,13 @@ class Thermostat extends Base {
 
   /**
    * Real target mode: HEAT if A/C Heat (74) or any Timberline heating mode is on (Diesel 82,
-   * Electric 83, Diesel & Electric 84; the electric modes only count while 90 says 30 A shore is
-   * available, as on the Timberline TV tile). Else COOL if A/C Cool (63) is on. Else OFF
+   * Electric 83, Diesel & Electric 84; since 0.4.10 all three count regardless of 90 / 30 A shore,
+   * as on the Timberline TV tile). Else COOL if A/C Cool (63) is on. Else OFF
    * (A/C off, Dry or Fan Only, and Timberline off). If heating and cooling were both on, HEAT wins.
    */
   targetState() {
     const T = this.Ch.TargetHeatingCoolingState;
-    const shore = this.model.state(C.DASH.timberlineElectricAvailable) ? this.model.isAvailable(C.DASH.timberlineElectricAvailable) : true;
-    const timberline = this.model.isOn(82) || (shore && (this.model.isOn(83) || this.model.isOn(84)));
+    const timberline = this.model.isOn(82) || this.model.isOn(84) || this.model.isOn(83);
     if (this.model.isOn(C.AC_MODES.heat) || timberline) return T.HEAT;
     if (this.model.isOn(C.AC_MODES.cool)) return T.COOL;
     return T.OFF;
@@ -370,10 +369,7 @@ class TimberlineMode extends Base {
       .onSet(this.s(async (v) => {
         if (v) {
           if (this.mode() === this.m.key) return true;
-          if (this.m.requires && !this.model.isAvailable(this.m.requires)) {
-            this.log.warn('[' + def.name + '] Electric heat needs 30 A shore power; the controller has it disabled.');
-            throw this.notAllowed();
-          }
+          // 0.4.10: no 30 A shore gate; the Timberline burns diesel until plugged into 30 A.
           return this.model.tap(this.m.button);
         }
         return this.mode() === this.m.key ? this.model.tap(T.off.button) : true;
@@ -382,9 +378,8 @@ class TimberlineMode extends Base {
   }
   mode() {
     const lit = (id) => this.model.isOn(id);
-    const electricOK = this.model.state(C.DASH.timberlineElectricAvailable) ? this.model.isAvailable(C.DASH.timberlineElectricAvailable) : true;
-    if (electricOK && lit(84)) return 'both';
-    if (electricOK && lit(83)) return 'electric';
+    if (lit(84)) return 'both'; // 0.4.10: Diesel & Electric counts without 30 A shore
+    if (lit(83)) return 'electric'; // 0.4.10: counts without 30 A shore
     if (lit(82)) return 'diesel';
     return null;
   }

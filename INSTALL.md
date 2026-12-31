@@ -101,6 +101,13 @@ Add the RV Wi-Fi with a higher priority, as we set up before:
 
 Then power it up in the coach. The plug-in reconnects on its own, so there's nothing to restart.
 
+## Upgrading to 0.4.10
+
+Install the 0.4.10 file and restart Homebridge. The Timberline TV tile now accepts Electric and Diesel & Electric
+even when the RV is not on 30 A shore power, reports those modes correctly, and turns the Timberline off from any
+mode. An automation that turns the Timberline on and picks an input sends only one button tap. No accessory UUIDs
+change and no re-pairing is needed.
+
 ## Upgrading to 0.4.9
 
 Install the 0.4.9 file and restart Homebridge. Five new Leak Sensors appear on the bridge in the Home app:

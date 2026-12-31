@@ -242,9 +242,9 @@ test('thermostat 0.4.4: target mode follows real A/C and Timberline state live; 
     t.mock.push(S.momentary(81, 0)); t.mock.push(S.momentary(82, 1)); await sleep(80);
     assert.equal(await ts.handleGetRequest(), THc.HEAT, 'Timberline Diesel'); assert.equal(pushed(), THc.HEAT);
     t.mock.push(S.momentary(82, 0)); await sleep(80);
-    // Electric modes count only on 30 A shore (90 available), like the Timberline TV tile
+    // 0.4.10: Timberline Electric counts even without 30 A shore (90 unavailable), like the Timberline TV tile
     t.mock.push(S.momentary(83, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.OFF, 'Electric feedback ignored while 90 unavailable');
+    assert.equal(await ts.handleGetRequest(), THc.HEAT, 'Electric feedback counts while 90 unavailable');
     t.mock.push(S.toggle(90, 0)); await sleep(80);
     assert.equal(await ts.handleGetRequest(), THc.HEAT, 'Timberline Electric on shore');
     t.mock.push(S.momentary(83, 0)); t.mock.push(S.momentary(84, 1)); await sleep(80);
@@ -330,7 +330,7 @@ test('RV A/C TV picker: inputs, power, live state, last mode', async () => {
   } finally { await t.done(); }
 });
 
-test('Timberline TV picker: electric modes refused without 30 A shore; diesel; off taps 80; live state', async () => {
+test('Timberline TV picker: 0.4.10 Electric and Diesel & Electric allowed without 30 A shore; diesel; off taps 80; live state', async () => {
   const t = await setup();
   try {
     const tl = t.api.external.find((a) => a.displayName === 'Timberline');
@@ -338,24 +338,50 @@ test('Timberline TV picker: electric modes refused without 30 A shore; diesel; o
     assert.deepEqual(tl.services.filter((s) => s.UUID === Service.InputSource.UUID).map((s) => s.getCharacteristic(Ch.ConfiguredName).value),
       ['Diesel', 'Electric', 'Diesel & Electric']);
     assert.equal(await tv.getCharacteristic(Ch.Active).handleGetRequest(), 0);
-    await assert.rejects(tv.getCharacteristic(Ch.ActiveIdentifier).handleSetRequest(2));
-    await assert.rejects(tv.getCharacteristic(Ch.ActiveIdentifier).handleSetRequest(3));
-    assert.deepEqual(t.cmds(), []);
-    await tv.getCharacteristic(Ch.Active).handleSetRequest(1);
+    // 90 unavailable (seed): Diesel & Electric is sent, not refused
+    await tv.getCharacteristic(Ch.ActiveIdentifier).handleSetRequest(3);
     await until(() => t.cmds().length >= 1);
-    assert.deepEqual(t.cmds(), [T(77, 3)], 'power on = Diesel');
-    t.mock.push(S.momentary(82, 1)); t.mock.push(S.momentary(81, 0));
+    assert.deepEqual(t.cmds(), [T(79, 3)], 'Diesel & Electric taps 79 without 30 A shore');
+    assert.ok(t.log.lines.some((l) => /\[Timberline\] Diesel & Electric \(no 30 A shore power/.test(l)), 'info line about no 30 A shore');
+    assert.ok(!t.log.lines.some((l) => /needs 30 A shore power/.test(l)), 'no refusal warning');
+    t.mock.push(S.momentary(84, 1)); t.mock.push(S.momentary(81, 0)); t.mock.push(S.toggle(79, 1)); t.mock.push(S.toggle(77, 0));
     await sleep(100);
+    assert.equal(tv.getCharacteristic(Ch.ActiveIdentifier).value, 3, 'status 84 reported as Diesel & Electric while 90 unavailable');
     assert.equal(tv.getCharacteristic(Ch.Active).value, 1);
-    assert.equal(tv.getCharacteristic(Ch.ActiveIdentifier).value, 1);
+    // Off automation while running Diesel & Electric with 90 unavailable taps Off (80)
+    t.mock.clearReceived();
     await tv.getCharacteristic(Ch.Active).handleSetRequest(0);
-    await until(() => t.cmds().length >= 2);
-    assert.deepEqual(t.cmds(), [T(77, 3), T(80, 3)]);
-    t.mock.push(S.momentary(82, 0)); t.mock.push(S.momentary(81, 1));
+    await until(() => t.cmds().length >= 1);
+    assert.deepEqual(t.cmds(), [T(80, 3)], 'Off taps 80 while 84 on and 90 unavailable');
+    t.mock.push(S.momentary(84, 0)); t.mock.push(S.momentary(81, 1)); t.mock.push(S.toggle(79, 0));
     await sleep(100);
     assert.equal(tv.getCharacteristic(Ch.Active).value, 0);
 
-    // on 30 A shore (90 available) Electric and Both are allowed and reported
+    // Electric alone, still no 30 A shore
+    t.mock.clearReceived();
+    await tv.getCharacteristic(Ch.ActiveIdentifier).handleSetRequest(2);
+    await until(() => t.cmds().length >= 1);
+    assert.deepEqual(t.cmds(), [T(78, 3)], 'Electric taps 78 without 30 A shore');
+    t.mock.push(S.momentary(83, 1)); t.mock.push(S.momentary(81, 0)); await sleep(100);
+    assert.equal(tv.getCharacteristic(Ch.ActiveIdentifier).value, 2, 'status 83 reported as Electric while 90 unavailable');
+    assert.equal(tv.getCharacteristic(Ch.Active).value, 1);
+    t.mock.clearReceived();
+    await tv.getCharacteristic(Ch.Active).handleSetRequest(0);
+    await until(() => t.cmds().length >= 1);
+    assert.deepEqual(t.cmds(), [T(80, 3)]);
+    t.mock.push(S.momentary(83, 0)); t.mock.push(S.momentary(81, 1)); await sleep(100);
+
+    // Power on alone (no input in the same action) = last selected input, here Electric
+    t.mock.clearReceived();
+    await tv.getCharacteristic(Ch.Active).handleSetRequest(1);
+    await until(() => t.cmds().length >= 1, 3000);
+    assert.deepEqual(t.cmds(), [T(78, 3)], 'power on = last input');
+    t.mock.push(S.momentary(83, 1)); t.mock.push(S.momentary(81, 0)); await sleep(100);
+    await tv.getCharacteristic(Ch.Active).handleSetRequest(0);
+    await until(() => t.cmds().length >= 2);
+    t.mock.push(S.momentary(83, 0)); t.mock.push(S.momentary(81, 1)); await sleep(100);
+
+    // on 30 A shore (90 available) unchanged
     t.mock.clearReceived();
     t.mock.push(S.toggle(90, 0)); await sleep(100);
     await tv.getCharacteristic(Ch.ActiveIdentifier).handleSetRequest(3);
@@ -365,7 +391,70 @@ test('Timberline TV picker: electric modes refused without 30 A shore; diesel; o
     assert.equal(tv.getCharacteristic(Ch.ActiveIdentifier).value, 3);
     assert.equal(tv.getCharacteristic(Ch.Active).value, 1);
     t.mock.push(S.toggle(90, 128)); await sleep(100);
-    assert.equal(tv.getCharacteristic(Ch.Active).value, 0, 'electric state ignored once 90 is unavailable (as RV Remote)');
+    assert.equal(tv.getCharacteristic(Ch.Active).value, 1, 'Diesel & Electric stays on when 90 becomes unavailable');
+    assert.equal(tv.getCharacteristic(Ch.ActiveIdentifier).value, 3);
+  } finally { await t.done(); }
+});
+
+test('0.4.10: automation write (Active=1 + ActiveIdentifier=3) sends ONE tap (79), in either order; retry while pending or on does not tap again', async () => {
+  const t = await setup();
+  try {
+    const tl = t.api.external.find((a) => a.displayName === 'Timberline');
+    const tv = tl.getService(Service.Television);
+    const active = tv.getCharacteristic(Ch.Active), ident = tv.getCharacteristic(Ch.ActiveIdentifier);
+    // Morning failure case: last input is Diesel (default), off 30 A shore.
+    await active.handleSetRequest(1);
+    await ident.handleSetRequest(3);
+    await sleep(800);
+    assert.deepEqual(t.cmds(), [T(79, 3)], 'Active then ActiveIdentifier: only 79');
+    // Retry one minute later while the selection is still pending (controller has not answered): no tap
+    await active.handleSetRequest(1);
+    await ident.handleSetRequest(3);
+    await sleep(800);
+    assert.deepEqual(t.cmds(), [T(79, 3)], 'retry while pending sends nothing');
+    // Controller confirms Diesel & Electric (as seen live: 79 on, 84 on, 81 off, 77 off, 90 unavailable)
+    t.mock.push(S.toggle(79, 1)); t.mock.push(S.toggle(77, 0)); t.mock.push(S.momentary(84, 1)); t.mock.push(S.momentary(81, 0));
+    await sleep(100);
+    await active.handleSetRequest(1);
+    await ident.handleSetRequest(3);
+    await sleep(800);
+    assert.deepEqual(t.cmds(), [T(79, 3)], 'retry while already on sends nothing');
+    // Off, then the same automation with the opposite write order
+    await active.handleSetRequest(0);
+    await until(() => t.cmds().length >= 2);
+    t.mock.push(S.toggle(79, 0)); t.mock.push(S.momentary(84, 0)); t.mock.push(S.momentary(81, 1));
+    await sleep(100);
+    t.mock.clearReceived();
+    await ident.handleSetRequest(3);
+    await active.handleSetRequest(1);
+    await sleep(800);
+    assert.deepEqual(t.cmds(), [T(79, 3)], 'ActiveIdentifier then Active: only 79');
+    // Other order retry while pending
+    await ident.handleSetRequest(3);
+    await active.handleSetRequest(1);
+    await sleep(800);
+    assert.deepEqual(t.cmds(), [T(79, 3)], 'retry (identifier first) while pending sends nothing');
+  } finally { await t.done(); }
+});
+
+test('0.4.10: Off automation turns the Timberline off from Diesel & Electric with 90 unavailable; heater switch 87 is separate and only changes when written', async () => {
+  const t = await setup();
+  try {
+    const tl = t.api.external.find((a) => a.displayName === 'Timberline');
+    const tv = tl.getService(Service.Television);
+    t.mock.push(S.momentary(84, 1)); t.mock.push(S.momentary(81, 0)); t.mock.push(S.toggle(79, 1)); t.mock.push(S.toggle(87, 1));
+    await sleep(100);
+    assert.equal(await tv.getCharacteristic(Ch.Active).handleGetRequest(), 1);
+    assert.equal(await tv.getCharacteristic(Ch.ActiveIdentifier).handleGetRequest(), 3);
+    await tv.getCharacteristic(Ch.Active).handleSetRequest(0);
+    await until(() => t.cmds().length >= 1);
+    assert.deepEqual(t.cmds(), [T(80, 3)], 'Off taps 80');
+    // Heater (87) is its own accessory; the TV Off does not touch it. Turning that switch Off sends 87 off.
+    const heater = t.ch('Timberline Heater', Service.Switch, Ch.On);
+    assert.equal(await heater.handleGetRequest(), true);
+    await heater.handleSetRequest(false);
+    await until(() => t.cmds().length >= 2);
+    assert.deepEqual(t.cmds(), [T(80, 3), T(87, 5)], 'heater Off = 87 action 5');
   } finally { await t.done(); }
 });
 
