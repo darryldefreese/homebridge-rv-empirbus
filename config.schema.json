@@ -2,7 +2,7 @@
   "pluginAlias": "RVEmpirBus",
   "pluginType": "platform",
   "singular": true,
-  "headerDisplay": "Exposes the Grech Strada Ion's climate controls, house battery, lights and blinds from the Garmin/EmpirBus controller to Apple Home.",
+  "headerDisplay": "Exposes the Grech Strada Ion's climate controls, house battery, lights and blinds from the Garmin/EmpirBus controller, plus the Mercedes Sprinter's tire-pressure warnings, to Apple Home.",
   "footerDisplay": "Pair this bridge into its own Home for the RV, with the RV's Apple TV as the hub.",
   "schema": {
     "type": "object",
@@ -99,7 +99,12 @@
             "Passenger Rear Blind",
             "Driver Front Blind",
             "Mid Blind",
-            "Power Screen"
+            "Power Screen",
+            "Tire Pressure",
+            "Tire Front Left",
+            "Tire Front Right",
+            "Tire Rear Left",
+            "Tire Rear Right"
           ]
         }
       },
@@ -145,7 +150,12 @@
             "Passenger Rear Blind",
             "Driver Front Blind",
             "Mid Blind",
-            "Power Screen"
+            "Power Screen",
+            "Tire Pressure",
+            "Tire Front Left",
+            "Tire Front Right",
+            "Tire Rear Left",
+            "Tire Rear Right"
           ]
         }
       },
@@ -220,6 +230,25 @@
         "minimum": 0.5,
         "maximum": 5
       },
+      "tpmsSensors": {
+        "title": "Mercedes tire-pressure warning sensors",
+        "type": "boolean",
+        "default": true,
+        "description": "Adds five Leak Sensors (Tire Pressure, Tire Front Left, Tire Front Right, Tire Rear Left, Tire Rear Right) read from the Pi's local Mercedes endpoint. Turn off to remove them."
+      },
+      "mercedesUrl": {
+        "title": "Mercedes data URL (local Pi API)",
+        "type": "string",
+        "default": "http://127.0.0.1:8582/api/mercedes",
+        "description": "Local rover API endpoint that serves the latest sanitized Mercedes snapshot. Read every 5 minutes."
+      },
+      "tpmsPollMinutes": {
+        "title": "Tire sensor polling interval (minutes)",
+        "type": "integer",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 60
+      },
       "logFrames": {
         "title": "Log every WebSocket frame (debug mode only)",
         "type": "boolean",
@@ -238,7 +267,8 @@
         "include",
         "exclude",
         "hideUninstalled",
-        "blindStyle"
+        "blindStyle",
+        "tpmsSensors"
       ]
     },
     {
@@ -262,6 +292,15 @@
       "expandable": true,
       "items": [
         "logFrames"
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Mercedes tire-pressure sensors",
+      "expandable": true,
+      "items": [
+        "mercedesUrl",
+        "tpmsPollMinutes"
       ]
     }
   ]

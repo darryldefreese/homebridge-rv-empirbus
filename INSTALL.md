@@ -101,6 +101,15 @@ Add the RV Wi-Fi with a higher priority, as we set up before:
 
 Then power it up in the coach. The plug-in reconnects on its own, so there's nothing to restart.
 
+## Upgrading to 0.4.9
+
+Install the 0.4.9 file and restart Homebridge. Five new Leak Sensors appear on the bridge in the Home app:
+Tire Pressure, Tire Front Left, Tire Front Right, Tire Rear Left and Tire Rear Right. Bridged accessories are
+added automatically, so there is nothing to pair; assign them to a room if you like. They read the Sprinter's
+tire-pressure warnings from the Pi's local rover API (http://127.0.0.1:8582/api/mercedes). All existing
+accessories keep their UUIDs, rooms, names and favorites. To leave them out, set "tpmsSensors": false in the
+RVEmpirBus platform config.
+
 ## Upgrading to 0.4.8
 
 Install the 0.4.8 file and restart Homebridge. The MaxxAir Fan's direction control (the circular arrow labelled

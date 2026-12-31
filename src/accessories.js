@@ -941,7 +941,7 @@ function categoryFor(hap, type) {
   return ({
     temperature: K.SENSOR, thermostat: K.THERMOSTAT, acMode: K.SWITCH, acFan: K.FAN, acTurbo: K.SWITCH,
     timberlineMode: K.SWITCH, switch: K.SWITCH, maxxFan: K.FAN, maxxLid: K.WINDOW, battery: K.SENSOR,
-    light: K.LIGHTBULB, allLights: K.SWITCH, blind: K.WINDOW_COVERING, blindSimple: K.WINDOW_COVERING, blindSwitches: K.SWITCH, blindRocker: K.WINDOW_COVERING, blindButton: K.SWITCH,
+    light: K.LIGHTBULB, allLights: K.SWITCH, blind: K.WINDOW_COVERING, blindSimple: K.WINDOW_COVERING, blindSwitches: K.SWITCH, blindRocker: K.WINDOW_COVERING, blindButton: K.SWITCH, tpms: K.SENSOR,
   })[type] ?? K.OTHER;
 }
 

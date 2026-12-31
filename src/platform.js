@@ -7,6 +7,8 @@ const { BlindsCoordinator } = require('./blinds');
 const { HANDLERS, categoryFor, Base } = require('./accessories');
 const { makeTvDefs, makeTvHandler } = require('./tv');
 const C = require('./catalog');
+const TP = require('./tpms');
+HANDLERS.tpms = TP.TpmsSensor; // registered here to avoid a circular require (tpms.js extends accessories.Base)
 
 const PLUGIN_NAME = 'homebridge-rv-empirbus';
 const PLATFORM_NAME = 'RVEmpirBus';
@@ -60,6 +62,10 @@ function normalizeConfig(config = {}) {
     silenceTimeoutMs: num(config.silenceTimeoutSeconds, 20, 8, 300) * 1000,
     backoffMaxMs: num(config.maxRetrySeconds, 60, 5, 600) * 1000,
     logFrames: config.logFrames === true,
+    // 0.4.9: Mercedes Sprinter TPMS leak sensors, read from the Pi's local rover API.
+    tpmsSensors: config.tpmsSensors !== false,
+    mercedesUrl: typeof config.mercedesUrl === 'string' && /^https?:\/\//i.test(config.mercedesUrl.trim()) ? config.mercedesUrl.trim() : TP.DEFAULT_MERCEDES_URL,
+    tpmsPollMs: num(config.tpmsPollMinutes, 5, 1, 60) * 60 * 1000,
   };
 }
 
@@ -87,6 +93,7 @@ class RVEmpirBusPlatform {
     if (this.cfg.logFrames) this.client.on('frame', (dir, text) => log.debug('[EmpirBus] ' + (dir === 'in' ? '<- ' : '-> ') + text));
     this.model = new RVModel(this.client, { log });
     this.blinds = this.cfg.blindStyle === 'covering' ? new BlindsCoordinator(this) : null;
+    this.tpms = this.cfg.tpmsSensors ? new TP.TpmsPoller(this) : null;
     this.gateFile = api && api.user && api.user.storagePath ? path.join(api.user.storagePath(), 'rv-empirbus-uninstalled.json') : null;
     this.loadUninstalled();
 
@@ -94,7 +101,7 @@ class RVEmpirBusPlatform {
     api.on('didFinishLaunching', () => {
       try { this.launch(); } catch (e) { log.error('[EmpirBus] Startup failed: ' + (e && e.stack || e)); }
     });
-    api.on('shutdown', () => { try { this.client.stop(); } catch (e) { /* ignore */ } });
+    api.on('shutdown', () => { try { this.client.stop(); } catch (e) { /* ignore */ } try { if (this.tpms) this.tpms.stop(); } catch (e) { /* ignore */ } });
   }
 
   configureAccessory(accessory) { this.cached.set(accessory.UUID, accessory); }
@@ -111,6 +118,9 @@ class RVEmpirBusPlatform {
       if (s === 'connected' && !this.gatesSettled) setTimeout(() => this.maybeSettleGates(true), 5000).unref?.();
     });
     this.client.start();
+    if (this.tpms) {
+      try { this.tpms.start(); } catch (e) { log.error('[TPMS] Could not start polling: ' + (e && e.stack || e)); }
+    }
   }
 
   /**
@@ -136,7 +146,8 @@ class RVEmpirBusPlatform {
   }
 
   desiredDefs() {
-    return selectDefs(this.cfg).filter((d) => !(this.cfg.hideUninstalled && this.uninstalled.has(d.key)));
+    const tpms = this.cfg.tpmsSensors ? selectDefs(this.cfg, TP.TPMS_DEFS) : [];
+    return selectDefs(this.cfg).filter((d) => !(this.cfg.hideUninstalled && this.uninstalled.has(d.key))).concat(tpms);
   }
 
   reconcile() {

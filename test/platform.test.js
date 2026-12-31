@@ -40,7 +40,7 @@ test('accessories: published list, OEM gate hides the Driver Front Blind, no awn
   const t = await setup();
   try {
     const names = Array.from(t.api.registered.values()).map((a) => a.displayName);
-    assert.equal(names.length, 30, names.join(', '));
+    assert.equal(names.length, 35, names.join(', '));
     assert.ok(!names.includes('Timberline Water Temperature') && !names.includes('Timberline Water Setpoint'), 'Timberline water sensors removed in 0.4.5');
     assert.ok(!names.some((n) => ['AC Dry Mode', 'AC Fan Only Mode', 'Timberline Diesel', 'Timberline Electric', 'Timberline Diesel and Electric'].includes(n)));
     assert.deepEqual(t.api.external.map((a) => a.displayName), ['RV A/C', 'Timberline']);
@@ -377,7 +377,7 @@ test('0.4.5: only Inside Temperature is a standalone temperature sensor; cached 
   try {
     const sensors = Array.from(fresh.api.registered.values()).filter((a) => a.services.some((s) => s.UUID === Service.TemperatureSensor.UUID));
     assert.deepEqual(sensors.map((a) => a.displayName), ['Inside Temperature'], 'only Inside Temperature is a standalone temperature sensor');
-    assert.equal(fresh.api.registered.size, 30);
+    assert.equal(fresh.api.registered.size, 35);
     before = new Set(fresh.api.registered.keys());
     tvBefore = fresh.api.external.map((a) => a.UUID).sort();
   } finally { await fresh.done(); }
@@ -391,8 +391,8 @@ test('0.4.5: only Inside Temperature is a standalone temperature sensor; cached 
     for (const a of old) assert.ok(!t.api.registered.has(a.UUID) && !t.platform.cached.has(a.UUID), a.displayName + ' unregistered');
     const removed = t.log.lines.filter((l) => l.includes('] Removed '));
     assert.ok(removed.some((l) => /Removed 2 accessories: Timberline Water Temperature, Timberline Water Setpoint$/.test(l)), removed.join(' | '));
-    assert.equal(t.api.registered.size, 30);
-    assert.deepEqual(new Set(t.api.registered.keys()), before, 'remaining 30 bridged UUIDs unchanged');
+    assert.equal(t.api.registered.size, 35);
+    assert.deepEqual(new Set(t.api.registered.keys()), before, 'remaining 30 bridged UUIDs unchanged (plus the 5 TPMS sensors)');
     assert.ok(t.api.registered.has(hap.uuid.generate(PLUGIN_NAME + ':inside-temperature')));
     const after = Array.from(t.api.registered.values()).map((a) => a.displayName);
     assert.ok(after.includes('Timberline Heater') && after.includes('Hot Water Priority'));
@@ -604,7 +604,7 @@ test('upgrade from 0.1.0-0.3.0 to 0.4.0: blind accessories keep their UUIDs, Win
     assert.equal(t.api.updated.length, 7, 'all 7 migrated blind accessories passed to updatePlatformAccessories');
     const removed = t.log.lines.filter((l) => l.includes('] Removed '));
     assert.ok(removed.every((l) => /Removed 1 accessories: Driver Front Blind$/.test(l)), 'only the uninstalled Driver Front Blind: ' + removed.join(' | '));
-    assert.equal(t.platform.cached.size, 30);
+    assert.equal(t.platform.cached.size, 35);
   } finally { await t.done(); }
 });
 
@@ -737,7 +737,7 @@ test('0.4.8: MaxxAir Fan has a grouped "MaxxAir Intake" switch (On = Intake 59, 
     assert.deepEqual(a.services.map((s) => s.constructor.name).sort(), ['AccessoryInformation', 'Fanv2', 'Switch'], 'prune kept Fanv2 and Switch');
     assert.ok(fan.linkedServices.includes(sw), 'switch linked to the fan (grouped)');
     assert.ok(t.api.updated.includes(a), 'changed MaxxAir Fan passed to updatePlatformAccessories');
-    assert.equal(t.platform.cached.size, 30, 'no accessory added or removed');
+    assert.equal(t.platform.cached.size, 35, 'no accessory added or removed');
     assert.ok(!t.log.lines.some((l) => l.includes('] Removed ') && !/Driver Front Blind$/.test(l)), 'no unexpected removals');
 
     const on = () => sw.getCharacteristic(Ch.On);
@@ -816,7 +816,7 @@ test('0.4.6/0.4.7: blind switches get ConfiguredName; 0.4.7 uses full names ("Al
   try {
     for (const n of blinds) check(fresh, n);
     before = new Map(Array.from(fresh.api.registered.values()).map((a) => [a.displayName, a.UUID]));
-    assert.equal(fresh.api.registered.size, 30);
+    assert.equal(fresh.api.registered.size, 35);
   } finally { await fresh.done(); }
 
   const keys = { 'All Blinds': 'blinds-all', 'Slide Door Blind': 'blind-36', 'Rear Door Blind': 'blind-40', 'Driver Rear Blind': 'blind-42', 'Passenger Rear Blind': 'blind-38', 'Mid Blind': 'blind-109', 'Power Screen': 'blind-30' };
@@ -837,7 +837,7 @@ test('0.4.6/0.4.7: blind switches get ConfiguredName; 0.4.7 uses full names ("Al
   let t = await setup({}, (api, platform) => { for (const a of old) { api.registered.set(a.UUID, a); platform.configureAccessory(a); } });
   try {
     for (const n of blinds) { assert.ok(old.includes(t.acc(n)), n + ' reused'); check(t, n); }
-    assert.equal(t.api.registered.size, 30);
+    assert.equal(t.api.registered.size, 35);
   } finally { await t.done(); }
 
   // upgrade from 0.4.6: cached switches have ConfiguredName "Up" / "Down" (one lower-case), plus user renames and a blank
@@ -856,7 +856,7 @@ test('0.4.6/0.4.7: blind switches get ConfiguredName; 0.4.7 uses full names ("Al
     for (const n of blinds.filter((n) => n !== 'Mid Blind')) check(t, n);
     assert.equal(cn(t.acc('Mid Blind').getServiceById(Service.Switch, 'up')), 'Raise', 'rename kept');
     assert.equal(cn(t.acc('Mid Blind').getServiceById(Service.Switch, 'down')), 'Mid Blind Down');
-    assert.equal(t.api.registered.size, 30);
+    assert.equal(t.api.registered.size, 35);
     for (const [n, u] of before) assert.equal(t.api.registered.get(u) && t.api.registered.get(u).displayName, n, n + ' still registered with same UUID');
     assert.deepEqual(t.api.external.map((a) => a.displayName), ['RV A/C', 'Timberline']);
     assert.ok(!t.log.lines.some((l) => /not in required or optional/.test(l)), 'no HAP characteristic warnings');

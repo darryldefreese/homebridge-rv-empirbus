@@ -7,7 +7,7 @@ app (EmpirBusKit), covering climate, house battery, lights and blinds. It doesn'
 Install: see INSTALL.md. Platform name: `RVEmpirBus`. Set the controller address with `"url"` in
 Homebridge's `config.json` (for example `ws://192.168.1.100:8888/ws`). See "Local config" below.
 
-## Accessories (31 on the bridge, 30 shown because this coach's OEM option 142 hides the Driver Front Blind, plus 2 TV accessories)
+## Accessories (36 on the bridge since 0.4.9, 35 shown because this coach's OEM option 142 hides the Driver Front Blind, plus 2 TV accessories)
 
 | Accessory | HomeKit | EmpirBus |
 |---|---|---|
@@ -26,6 +26,7 @@ Homebridge's `config.json` (for example `ws://192.168.1.100:8888/ws`). See "Loca
 | Reading, Floor, Galley, Compartment Lights | Lightbulb | 8, 9, 7, 10 (momentary: one press toggles, sent only if the state differs) |
 | All Blinds | 2 Switches (Up, Down) | Master Blinds 111 up / 112 down (momentary, flips back Off after ~1 s) |
 | Slide Door, Rear Door, Driver Rear, Passenger Rear, Driver Front, Mid Blind, Power Screen | 2 Switches (Up, Down) | up/down pairs 36/37, 40/41, 42/43, 38/39, 44/45, 109/110, 30/31 (momentary, flips back Off after ~1 s) |
+| Tire Pressure, Tire Front Left, Tire Front Right, Tire Rear Left, Tire Rear Right (0.4.9) | LeakSensor | Mercedes Sprinter TPMS warnings from the Pi's local /api/mercedes (not EmpirBus) |
 
 
 
@@ -167,3 +168,36 @@ turns on Exhaust (58). The switch follows the controller, so a direction change 
 RV Remote shows up in Home. On upgrade, the old Rotation Direction control is removed from the cached MaxxAir Fan,
 and the MaxxAir Fan accessory keeps its UUID, so its room, name and favorite status stay. No re-pairing is needed.
 If the Home app still shows the old control, force-quit and reopen it.
+
+## 0.4.9
+
+Five HomeKit Leak Sensors for the Mercedes Sprinter's tire-pressure monitoring (TPMS) warnings, so HomeKit
+automations can react to a tire warning:
+
+| Accessory | Leak Detected when |
+|---|---|
+| Tire Pressure | the snapshot's overall TPMS warning flag is true, the TPMS warning lamp or RDK warning shows a warning, or any corner shows a warning |
+| Tire Front Left / Tire Front Right / Tire Rear Left / Tire Rear Right | that corner's marker is anything other than a "no warning" value (for example soft, hard, low or deflation warning) |
+
+The plug-in reads GET http://127.0.0.1:8582/api/mercedes on the Pi (the rover API's sanitized latest Mercedes
+snapshot, refreshed hourly from 6 AM to 10 PM ET) every 5 minutes. It only reads; nothing is sent to Mercedes.
+"No warning" values such as NO_WARNING, NO_COMBI_MESSAGE, INACTIVE and OFF mean OK. Both the nested
+tpms object served by the rover API (marker_fl, warning_lamp, warning_rdk, any_warning) and flat
+tire_marker_* / tire_warning_* field names are understood.
+
+When the endpoint is down, returns an error, has no TPMS data, or the snapshot is stale (older than 26 h, or
+marked stale by the endpoint), the sensors never report a leak: Leak Detected stays "not detected", and
+Status Fault = General Fault with Status Active = off, so the Home app shows the sensor as unavailable rather
+than as a false alarm. Each change of state is logged once ([TPMS] ...). If the Pi API is down, every
+EmpirBus accessory keeps working as before, and the tire sensors do not depend on the EmpirBus connection.
+
+The five new accessories get stable UUIDs derived from tpms-overall, tpms-front-left, tpms-front-right,
+tpms-rear-left and tpms-rear-right. All existing accessory UUIDs are unchanged.
+
+Settings (all optional):
+
+- tpmsSensors (default true): set to false to leave out the five tire sensors; cached ones are removed on the next start.
+- mercedesUrl (default http://127.0.0.1:8582/api/mercedes): the local Mercedes endpoint.
+- tpmsPollMinutes (default 5, 1 to 60): how often the endpoint is read.
+
+The tire sensors can also be listed in include / exclude by name.
