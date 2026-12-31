@@ -101,6 +101,12 @@ Add the RV Wi-Fi with a higher priority, as we set up before:
 
 Then power it up in the coach. The plug-in reconnects on its own, so there's nothing to restart.
 
+## Upgrading to 0.4.11
+
+Install the 0.4.11 file and restart Homebridge. The RV Thermostat now only shows the temperature and changes the
+setpoint. It no longer shows heating when the Timberline or the A/C runs. If the Home app still shows the old
+thermostat mode, force-quit and reopen it. No accessory UUIDs change and no re-pairing is needed.
+
 ## Upgrading to 0.4.10
 
 Install the 0.4.10 file and restart Homebridge. The Timberline TV tile now accepts Electric and Diesel & Electric

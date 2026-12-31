@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.11
+
+- RV Thermostat is now setpoint only: it shows the inside temperature and the shared setpoint dial.
+- CurrentHeatingCoolingState is always Off. TargetHeatingCoolingState is pinned to Cool, the only advertised mode, so the dial stays visible. Mode writes from Home are ignored.
+- The thermostat no longer depends on Timberline or A/C state. The RV A/C and Timberline tiles are unchanged.
+- No accessory UUIDs changed.
+
 ## 0.4.10
 
 - Timberline: removed the 30 A shore (channel 90) gate from all electric Timberline controls. Electric (78) and Diesel & Electric (79) are always sent; off shore the Timberline burns diesel until plugged into 30 A.

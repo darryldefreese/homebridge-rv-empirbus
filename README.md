@@ -12,7 +12,7 @@ Homebridge's `config.json` (for example `ws://192.168.1.100:8888/ws`). See "Loca
 | Accessory | HomeKit | EmpirBus |
 |---|---|---|
 | Inside Temperature | TemperatureSensor | 94 (mK → °C) |
-| RV Thermostat | Thermostat | always-visible temperature (94) + shared setpoint dial (71, °F ×1000, set by tapping 61 + / 62 − once per °F); never Off, and fixed to Cool rather than Auto, because in Auto the Home app edits thresholds instead of the setpoint; heating/cooling = 185 / 184; on/off stays on the RV A/C and Timberline TV tiles |
+| RV Thermostat | Thermostat | always-visible temperature (94) + shared setpoint dial (71, °F ×1000, set by tapping 61 + / 62 − once per °F); since 0.4.11 setpoint only: current state is always Off and the mode is pinned to the one value Cool so the dial stays visible; it does not reflect the A/C or Timberline, which are controlled on their own tiles |
 | RV A/C | Television (external accessory) | power off = tap 68; power on = tap the last mode (Cool 63 the first time); inputs Cool 63 / Heat 74 / Dry 64 / Fan Only 65; on and input follow the controller |
 | AC Fan | Fanv2 | active = A/C running (off → Fan Only 65, off → 68); speed and auto step cycle 72 (Auto 73 / Low 66 / High 69); swing 75 |
 | AC Turbo | Switch | tap 67 (only while 72 is available) |
@@ -224,3 +224,12 @@ with Diesel & Electric) was refused:
   (within 6 s), sends nothing, so a retried automation cannot tap a toggle button a second time.
 
 No accessory UUIDs changed.
+
+## 0.4.11
+
+The RV Thermostat only shows the inside temperature and sets the shared setpoint. Its current heating/cooling
+state is always Off, and its mode is pinned to Cool (the only advertised mode) so the Home app keeps showing a
+single setpoint dial. HomeKit has no completely neutral thermostat mode with a single dial: Off hides the dial,
+and Auto makes the Home app edit a range of thresholds. Mode writes from Home are ignored and send nothing to
+the controller. The thermostat no longer reads the A/C or Timberline channels; the RV A/C and Timberline tiles
+show and control those systems. No accessory UUIDs changed.

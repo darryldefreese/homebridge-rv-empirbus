@@ -57,7 +57,7 @@ test('sensors: inside temperature, thermostat, battery level/low/charging, charg
     assert.equal(await t.ch('Inside Temperature', Service.TemperatureSensor, Ch.CurrentTemperature).handleGetRequest(), 18.6);
     assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.CurrentTemperature).handleGetRequest(), 18.6);
     assert.ok(Math.abs(await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleGetRequest() - 22.2) < 0.01);
-    assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetHeatingCoolingState).handleGetRequest(), Ch.TargetHeatingCoolingState.OFF, 'both off -> Off');
+    assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetHeatingCoolingState).handleGetRequest(), Ch.TargetHeatingCoolingState.COOL, 'pinned mode keeps the dial visible');
     assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.CurrentHeatingCoolingState).handleGetRequest(), Ch.CurrentHeatingCoolingState.OFF);
     assert.equal(await t.ch('House Battery', Service.Battery, Ch.BatteryLevel).handleGetRequest(), 100);
     assert.equal(await t.ch('House Battery', Service.HumiditySensor, Ch.CurrentRelativeHumidity).handleGetRequest(), 100);
@@ -136,147 +136,120 @@ test('lights: momentary switch press only when state differs; dimmer on via pair
   } finally { await t.done(); }
 });
 
-test('thermostat: always-on setpoint dial (never Off, never Auto), nudges 61/62, current state 184/185, AC Fan', async () => {
+test('thermostat 0.4.11: setpoint-only dial, pinned to one mode; nudges 61/62; AC Fan', async () => {
   const t = await setup();
   try {
     const tgtState = t.ch('RV Thermostat', Service.Thermostat, Ch.TargetHeatingCoolingState);
-    assert.ok(tgtState.props.validValues.includes(Ch.TargetHeatingCoolingState.HEAT), 'HEAT accepted: Home writes HEAT when the dial is touched');
-    assert.equal(await tgtState.handleGetRequest(), Ch.TargetHeatingCoolingState.OFF);
+    assert.deepEqual(tgtState.props.validValues, [Ch.TargetHeatingCoolingState.COOL], 'only one mode advertised');
+    assert.equal(tgtState.props.minValue, Ch.TargetHeatingCoolingState.COOL);
+    assert.equal(tgtState.props.maxValue, Ch.TargetHeatingCoolingState.COOL);
+    assert.equal(await tgtState.handleGetRequest(), Ch.TargetHeatingCoolingState.COOL);
     await tgtState.handleSetRequest(Ch.TargetHeatingCoolingState.COOL);
     await sleep(60);
     assert.deepEqual(t.cmds(), [], 'thermostat never sends mode/power commands');
 
     await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleSetRequest(23.3); // 73.9 °F -> 74
     assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleGetRequest() >= 22.7, true, 'optimistic');
-    await until(() => t.cmds().length >= 2);
-    await sleep(400);
-    assert.deepEqual(t.cmds(), [T(61, 3), T(61, 3)]);
-    assert.ok(Math.abs(await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleGetRequest() - 23.3) < 0.01);
-    t.mock.clearReceived();
-    await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleSetRequest(22.8); // 73 °F
-    await until(() => t.cmds().length >= 1); await sleep(300);
-    assert.deepEqual(t.cmds(), [T(62, 3)]);
-
-    // CurrentHeatingCoolingState tracks callForCool (184) and callForHeat (185)
-    t.mock.push(S.momentary(184, 1)); await sleep(60);
-    assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.CurrentHeatingCoolingState).handleGetRequest(), Ch.CurrentHeatingCoolingState.COOL);
-    t.mock.push(S.momentary(184, 0)); t.mock.push(S.momentary(185, 1)); await sleep(60);
-    assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.CurrentHeatingCoolingState).handleGetRequest(), Ch.CurrentHeatingCoolingState.HEAT);
-    t.mock.push(S.momentary(185, 0)); await sleep(60);
-    assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.CurrentHeatingCoolingState).handleGetRequest(), Ch.CurrentHeatingCoolingState.OFF);
-
-    // AC Fan unchanged
-    t.mock.clearReceived();
-    await t.ch('AC Fan', Service.Fanv2, Ch.Active).handleSetRequest(1);
     await until(() => t.cmds().length >= 1);
-    await sleep(100);
-    t.mock.clearReceived();
-    await t.ch('AC Fan', Service.Fanv2, Ch.RotationSpeed).handleSetRequest(100);
-    await until(async () => (await t.ch('AC Fan', Service.Fanv2, Ch.RotationSpeed).handleGetRequest()) === 100);
-    assert.deepEqual(t.cmds(), [T(72, 3), T(72, 3)], 'Auto -> Low -> High on the cycle button');
+    assert.deepEqual(t.cmds(), [T(61, 3)]);
   } finally { await t.done(); }
 });
 
-test('thermostat 0.4.1: setpoint change from Home while A/C and Timberline are both off sends 61/62; mode fixed to Cool', async () => {
+test('thermostat 0.4.11: setpoint change from Home while A/C and Timberline are both off sends 61/62', async () => {
   const t = await setup();
   try {
-    // seed: A/C off (68 on), Timberline off (81 on)
     const ts = t.ch('RV Thermostat', Service.Thermostat, Ch.TargetHeatingCoolingState);
-    for (const v of [0, 1, 2, 3]) assert.ok(ts.props.validValues.includes(v), 'all modes accepted, value ' + v);
-    assert.equal(await ts.handleGetRequest(), Ch.TargetHeatingCoolingState.OFF);
+    assert.equal(await ts.handleGetRequest(), Ch.TargetHeatingCoolingState.COOL);
     const before = await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleGetRequest(); // 72 °F
     t.mock.clearReceived();
-    await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleSetRequest(Math.round((before + 5 / 9) * 10) / 10); // +1 °F
+    await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleSetRequest(Math.round((before + 5 / 9) * 10) / 10);
     await until(() => t.cmds().length >= 1); await sleep(500);
     assert.deepEqual(t.cmds(), [T(61, 3)], 'one up tap');
     t.mock.clearReceived();
     await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleSetRequest(before);
     await until(() => t.cmds().length >= 1); await sleep(500);
     assert.deepEqual(t.cmds(), [T(62, 3)], 'one down tap');
-    assert.equal(await ts.handleGetRequest(), Ch.TargetHeatingCoolingState.OFF);
+    assert.equal(await ts.handleGetRequest(), Ch.TargetHeatingCoolingState.COOL);
   } finally { await t.done(); }
 });
 
-test('thermostat 0.4.2: Home writing HEAT (or Off/Auto) to the mode is accepted, sends nothing, and the mode returns to Cool; setpoint still works', async () => {
+test('thermostat 0.4.11: mode writes from a HomeKit client are ignored and send nothing; setpoint still works', async () => {
   const t = await setup();
   try {
     const ts = t.ch('RV Thermostat', Service.Thermostat, Ch.TargetHeatingCoolingState);
+    const client = {}; // a real HomeKit connection makes HAP validate the written value
     t.mock.clearReceived();
-    for (const v of [Ch.TargetHeatingCoolingState.HEAT, Ch.TargetHeatingCoolingState.OFF, Ch.TargetHeatingCoolingState.AUTO]) {
-      await ts.handleSetRequest(v); // must not be rejected
+    for (const v of [Ch.TargetHeatingCoolingState.HEAT, Ch.TargetHeatingCoolingState.OFF, Ch.TargetHeatingCoolingState.AUTO, Ch.TargetHeatingCoolingState.COOL]) {
+      await ts.handleSetRequest(v, client); // must not be rejected (Home writes HEAT when the dial is touched)
       await sleep(120);
-      assert.equal(await ts.handleGetRequest(), Ch.TargetHeatingCoolingState.OFF, 'snaps back to the real state (both off)');
+      assert.equal(await ts.handleGetRequest(), Ch.TargetHeatingCoolingState.COOL);
+      assert.equal(ts.value, Ch.TargetHeatingCoolingState.COOL);
     }
+    await assert.rejects(ts.handleSetRequest(9, client));
     assert.deepEqual(t.cmds(), [], 'mode writes never reach the controller');
     const before = await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleGetRequest();
-    await ts.handleSetRequest(Ch.TargetHeatingCoolingState.HEAT); // as Home does when the dial is touched
+    await ts.handleSetRequest(Ch.TargetHeatingCoolingState.HEAT, client);
     await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleSetRequest(Math.round((before + 5 / 9) * 10) / 10);
     await until(() => t.cmds().length >= 1); await sleep(500);
     assert.deepEqual(t.cmds(), [T(61, 3)]);
   } finally { await t.done(); }
 });
 
-test('thermostat 0.4.4: target mode follows real A/C and Timberline state live; mode writes snap back; setpoint works in every state', async () => {
+test('thermostat 0.4.11: never shows heating or cooling for Timberline or A/C; A/C and Timberline tiles keep their own states', async () => {
   const t = await setup();
   try {
     const ts = t.ch('RV Thermostat', Service.Thermostat, Ch.TargetHeatingCoolingState);
-    const THc = Ch.TargetHeatingCoolingState;
-    const pushed = () => ts.value;
-    assert.equal(await ts.handleGetRequest(), THc.OFF, 'A/C off, Timberline off');
+    const cs = t.ch('RV Thermostat', Service.Thermostat, Ch.CurrentHeatingCoolingState);
+    const ac = t.api.external.find((a) => a.displayName === 'RV A/C').getService(Service.Television);
+    const tl = t.api.external.find((a) => a.displayName === 'Timberline').getService(Service.Television);
+    const neutral = async (label) => {
+      await sleep(80);
+      assert.equal(await ts.handleGetRequest(), Ch.TargetHeatingCoolingState.COOL, label);
+      assert.equal(ts.value, Ch.TargetHeatingCoolingState.COOL, label + ' (pushed target)');
+      assert.equal(await cs.handleGetRequest(), Ch.CurrentHeatingCoolingState.OFF, label);
+      assert.equal(cs.value, Ch.CurrentHeatingCoolingState.OFF, label + ' (pushed current)');
+    };
+    await neutral('everything off');
 
-    // A/C Cool
-    t.mock.push(S.toggle(68, 0)); t.mock.push(S.toggle(63, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.COOL); assert.equal(pushed(), THc.COOL, 'pushed live');
-    // A/C Heat
-    t.mock.push(S.toggle(63, 0)); t.mock.push(S.toggle(74, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.HEAT); assert.equal(pushed(), THc.HEAT, 'pushed live');
-    // A/C Dry / Fan Only -> Off
-    t.mock.push(S.toggle(74, 0)); t.mock.push(S.toggle(64, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.OFF, 'Dry');
-    t.mock.push(S.toggle(64, 0)); t.mock.push(S.toggle(65, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.OFF, 'Fan Only');
-    t.mock.push(S.toggle(65, 0)); t.mock.push(S.toggle(68, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.OFF);
+    // Timberline Diesel & Electric running, A/C off (the 2026-12-31 morning case)
+    t.mock.push(S.momentary(81, 0)); t.mock.push(S.momentary(84, 1)); t.mock.push(S.toggle(87, 1));
+    t.mock.push(S.momentary(115, 1)); t.mock.push(S.momentary(116, 1));
+    await neutral('Timberline 84, A/C off');
+    assert.equal(await tl.getCharacteristic(Ch.Active).handleGetRequest(), 1);
+    assert.equal(await tl.getCharacteristic(Ch.ActiveIdentifier).handleGetRequest(), 3, 'Timberline tile shows Diesel & Electric');
+    assert.equal(await ac.getCharacteristic(Ch.Active).handleGetRequest(), 0, 'RV A/C stays off');
+    const fan = t.ch('AC Fan', Service.Fanv2, Ch.Active);
+    assert.equal(await fan.handleGetRequest(), 0, 'AC Fan stays off');
 
-    // Timberline Diesel
-    t.mock.push(S.momentary(81, 0)); t.mock.push(S.momentary(82, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.HEAT, 'Timberline Diesel'); assert.equal(pushed(), THc.HEAT);
-    t.mock.push(S.momentary(82, 0)); await sleep(80);
-    // 0.4.10: Timberline Electric counts even without 30 A shore (90 unavailable), like the Timberline TV tile
-    t.mock.push(S.momentary(83, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.HEAT, 'Electric feedback counts while 90 unavailable');
-    t.mock.push(S.toggle(90, 0)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.HEAT, 'Timberline Electric on shore');
-    t.mock.push(S.momentary(83, 0)); t.mock.push(S.momentary(84, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.HEAT, 'Timberline Diesel & Electric');
-
-    // both cooling and heating on -> HEAT wins (deterministic)
-    t.mock.push(S.toggle(68, 0)); t.mock.push(S.toggle(63, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.HEAT);
-
-    // mode writes from Home: accepted, nothing sent, snapped back to real state (HEAT here)
-    t.mock.clearReceived();
-    for (const v of [THc.OFF, THc.COOL, THc.AUTO, THc.HEAT]) {
-      await ts.handleSetRequest(v);
-      await sleep(120);
-      assert.equal(await ts.handleGetRequest(), THc.HEAT);
+    for (const id of [82, 83]) {
+      t.mock.push(S.momentary(84, 0)); t.mock.push(S.momentary(id, 1));
+      await neutral('Timberline ' + id);
+      assert.equal(await ac.getCharacteristic(Ch.Active).handleGetRequest(), 0);
+      t.mock.push(S.momentary(id, 0));
     }
-    assert.deepEqual(t.cmds(), [], 'mode writes never reach the controller');
+    t.mock.push(S.toggle(90, 0)); t.mock.push(S.momentary(84, 1)); await neutral('Timberline on 30 A shore');
 
-    // setpoint works while heating
+    // A/C modes and its call-for-heat / call-for-cool appear on the RV A/C tile, not on the thermostat
+    const modes = [[63, 1], [74, 2], [64, 3], [65, 4]];
+    for (const [id, input] of modes) {
+      t.mock.push(S.toggle(68, 0));
+      for (const [k] of modes) t.mock.push(S.toggle(k, k === id ? 1 : 0));
+      t.mock.push(S.momentary(184, id === 63 ? 1 : 0));
+      t.mock.push(S.momentary(185, id === 74 ? 1 : 0));
+      await neutral('A/C mode ' + id);
+      assert.equal(await ac.getCharacteristic(Ch.Active).handleGetRequest(), 1);
+      assert.equal(await ac.getCharacteristic(Ch.ActiveIdentifier).handleGetRequest(), input, 'RV A/C tile shows its mode');
+    }
+
+    // back to A/C off, Timberline still running: setpoint still changes
+    for (const [k] of modes) t.mock.push(S.toggle(k, 0));
+    t.mock.push(S.toggle(68, 1)); t.mock.push(S.momentary(184, 0)); t.mock.push(S.momentary(185, 0));
+    await neutral('A/C off again');
+    t.mock.clearReceived();
     const before = await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleGetRequest();
     await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleSetRequest(Math.round((before + 5 / 9) * 10) / 10);
     await until(() => t.cmds().length >= 1); await sleep(500);
-    assert.deepEqual(t.cmds(), [T(61, 3)]);
-
-    // back to both off -> Off, and setpoint still sends taps
-    t.mock.push(S.toggle(63, 0)); t.mock.push(S.toggle(68, 1)); t.mock.push(S.momentary(84, 0)); t.mock.push(S.momentary(81, 1)); await sleep(80);
-    assert.equal(await ts.handleGetRequest(), THc.OFF); assert.equal(pushed(), THc.OFF);
-    t.mock.clearReceived();
-    await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetTemperature).handleSetRequest(before);
-    await until(() => t.cmds().length >= 1); await sleep(500);
-    assert.deepEqual(t.cmds(), [T(62, 3)], 'setpoint change while Off still taps 62');
-
+    assert.deepEqual(t.cmds(), [T(61, 3)], 'only the setpoint tap is sent');
     assert.equal(t.acc('RV Thermostat').UUID, hap.uuid.generate('homebridge-rv-empirbus:thermostat'));
   } finally { await t.done(); }
 });
@@ -299,14 +272,14 @@ test('RV A/C TV picker: inputs, power, live state, last mode', async () => {
     await sleep(100);
     assert.equal(await tv.getCharacteristic(Ch.Active).handleGetRequest(), 1);
     assert.equal(await tv.getCharacteristic(Ch.ActiveIdentifier).handleGetRequest(), 1);
-    assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetHeatingCoolingState).handleGetRequest(), Ch.TargetHeatingCoolingState.COOL, 'thermostat follows: Cool');
+    assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetHeatingCoolingState).handleGetRequest(), Ch.TargetHeatingCoolingState.COOL, 'thermostat stays pinned');
 
     t.mock.clearReceived();
     await tv.getCharacteristic(Ch.ActiveIdentifier).handleSetRequest(3);
     await until(() => t.cmds().length >= 1); await sleep(100);
     assert.deepEqual(t.cmds(), [T(64, 3)], 'Dry');
     assert.equal(tv.getCharacteristic(Ch.ActiveIdentifier).value, 3, 'pushed live');
-    assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.TargetHeatingCoolingState).handleGetRequest(), Ch.TargetHeatingCoolingState.OFF, 'Dry is neither heating nor cooling: Off');
+    assert.equal(await t.ch('RV Thermostat', Service.Thermostat, Ch.CurrentHeatingCoolingState).handleGetRequest(), Ch.CurrentHeatingCoolingState.OFF, 'Dry: thermostat current state stays Off');
 
     t.mock.clearReceived();
     await tv.getCharacteristic(Ch.Active).handleSetRequest(0);

@@ -129,18 +129,19 @@ class TemperatureSensor extends Base {
 }
 
 /**
- * Always-visible shared temperature + setpoint (channel 71) thermostat.
- * TargetHeatingCoolingState is fixed to Cool (never Off, never Auto) so the setpoint dial always shows
- * and Apple Home writes changes to TargetTemperature. Changing TargetTemperature taps 61 (+) / 62 (-) once per °F until channel 71
- * matches. CurrentHeatingCoolingState reflects actual heating/cooling demand (callForCool 184,
- * callForHeat 185, else idle). On/off and modes live exclusively on the RV A/C and Timberline TVs.
+ * Setpoint-only shared thermostat: current temperature (94) + shared setpoint (channel 71).
+ * 0.4.11: CurrentHeatingCoolingState is always OFF. TargetHeatingCoolingState is pinned to Cool and
+ * advertises only that value, so the setpoint dial always shows and writes TargetTemperature
+ * (Off hides the dial; Auto makes Home edit thresholds instead). HomeKit has no fully neutral target
+ * mode with a single setpoint dial; Cool was the fixed mode used in 0.4.1-0.4.3.
+ * Changing TargetTemperature taps 61 (+) / 62 (-) once per °F until channel 71 matches.
+ * This tile never reflects the A/C or the Timberline; those modes live on their own tiles.
  */
 class Thermostat extends Base {
   constructor(p, a, def) {
     super(p, a, def);
     const D = C.DASH;
-    const M = C.AC_MODES;
-    [D.interiorTemp, D.setpoint, D.callForCool, D.callForHeat, M.cool, M.heat, 82, 83, 84, D.timberlineElectricAvailable].forEach((i) => this.watch.add(i));
+    [D.interiorTemp, D.setpoint].forEach((i) => this.watch.add(i));
     this.stepF = this.cfg.setpointStepF;
     this.pendingF = null; this.desiredF = null; this.busy = false; this.confirmTimer = null;
     const Ch = this.Ch;
@@ -150,15 +151,25 @@ class Thermostat extends Base {
     this.svc.getCharacteristic(Ch.TargetTemperature).setProps({ minValue: 10, maxValue: 35, minStep: 0.1 })
       .onGet(this.g(() => this.targetC() ?? 22))
       .onSet(this.s((v) => this.setTarget(v)));
-    this.svc.getCharacteristic(Ch.CurrentHeatingCoolingState).onGet(this.g(() => this.currentState()));
-    // 0.4.4: TargetHeatingCoolingState follows the real coach state (see targetState()). Mode writes
-    // from Home are accepted (all four validValues, so HAP never rejects the write Home sends when the
-    // dial is touched, Homebridge #3950), ignored, and snapped back to the real state.
+    this.svc.getCharacteristic(Ch.CurrentHeatingCoolingState)
+      .updateValue(Ch.CurrentHeatingCoolingState.OFF)
+      .onGet(this.g(() => this.currentState()));
     const T = Ch.TargetHeatingCoolingState;
-    this.svc.getCharacteristic(Ch.TargetHeatingCoolingState)
-      .setProps({ minValue: T.OFF, maxValue: T.AUTO, validValues: [T.OFF, T.HEAT, T.COOL, T.AUTO] })
+    const mode = this.svc.getCharacteristic(T);
+    mode.setProps({ minValue: T.COOL, maxValue: T.COOL, validValues: [T.COOL] })
+      .updateValue(T.COOL)
       .onGet(this.g(() => this.targetState()))
-      .onSet(this.s((v) => this.ignoreMode(v)));
+      .onSet((v) => { this.ignoreMode(v); });
+    // The thermostat advertises only Cool, but the Home app has been seen writing Heat when the dial is touched
+    // (0.4.1 broke the dial by rejecting that write; Homebridge #3950). Accept and ignore any standard
+    // HomeKit mode write to this characteristic only, so the setpoint dial keeps working.
+    if (typeof mode.validateClientSuppliedValue === 'function') {
+      const validate = mode.validateClientSuppliedValue.bind(mode);
+      mode.validateClientSuppliedValue = (v) => {
+        if ([T.OFF, T.HEAT, T.COOL, T.AUTO].includes(v)) return T.COOL;
+        return validate(v);
+      };
+    }
     this.svc.getCharacteristic(Ch.TemperatureDisplayUnits)
       .onGet(() => (this.cfg.temperatureUnit === 'C' ? Ch.TemperatureDisplayUnits.CELSIUS : Ch.TemperatureDisplayUnits.FAHRENHEIT))
       .onSet(() => {});
@@ -178,30 +189,14 @@ class Thermostat extends Base {
     const f = this.desiredF ?? this.pendingF ?? this.model.setpointF();
     return f === null ? null : clamp(Math.round(fToC(f) * 10) / 10, 10, 35);
   }
-  currentState() {
-    const S = this.Ch.CurrentHeatingCoolingState;
-    if (this.model.isOn(C.DASH.callForCool)) return S.COOL;
-    if (this.model.isOn(C.DASH.callForHeat)) return S.HEAT;
-    return S.OFF;
-  }
+  currentState() { return this.Ch.CurrentHeatingCoolingState.OFF; }
 
-  /**
-   * Real target mode: HEAT if A/C Heat (74) or any Timberline heating mode is on (Diesel 82,
-   * Electric 83, Diesel & Electric 84; since 0.4.10 all three count regardless of 90 / 30 A shore,
-   * as on the Timberline TV tile). Else COOL if A/C Cool (63) is on. Else OFF
-   * (A/C off, Dry or Fan Only, and Timberline off). If heating and cooling were both on, HEAT wins.
-   */
-  targetState() {
-    const T = this.Ch.TargetHeatingCoolingState;
-    const timberline = this.model.isOn(82) || this.model.isOn(84) || this.model.isOn(83);
-    if (this.model.isOn(C.AC_MODES.heat) || timberline) return T.HEAT;
-    if (this.model.isOn(C.AC_MODES.cool)) return T.COOL;
-    return T.OFF;
-  }
+  /** Pinned target mode: only keeps the setpoint dial visible. */
+  targetState() { return this.Ch.TargetHeatingCoolingState.COOL; }
 
   ignoreMode(v) {
     if (v !== this.targetState()) this.log.debug('[' + this.def.name + '] Ignoring mode change (' + v + '); modes are on the RV A/C and Timberline tiles.');
-    // Snap back to the real state right away (and again shortly after Home's write has been answered).
+    // Snap back to the pinned value right away (and again shortly after Home's write has been answered).
     this.upd(this.svc, this.Ch.TargetHeatingCoolingState, this.targetState());
     setTimeout(() => this.upd(this.svc, this.Ch.TargetHeatingCoolingState, this.targetState()), 50).unref?.();
     return true;
